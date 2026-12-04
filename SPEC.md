@@ -14,7 +14,7 @@ Deterministic, check-digit validated identifiers (cite the official rule for eac
 - CPF; CNPJ, numeric and the alphanumeric CNPJ (IN RFB nº 2.229/2024, check digits over ASCII values minus 48);
 - CNH, PIS/PASEP/NIT/NIS, título de eleitor (with UF code rules), RENAVAM, CNS (cartão SUS, definitive and provisional);
 - credit card PANs (Luhn + IIN/length table), Pix EVP keys (UUID v4), boleto/convênio linha digitável;
-- CEP, Brazilian phone numbers (landline/mobile, with/without +55, DDD validation against the ANATEL DDD list), e-mail, IPv4/IPv6, vehicle plates (old and Mercosul), bank agency/account when introduced by context words.
+- CEP, Brazilian phone numbers (landline/mobile, with/without +55, DDD validation against the ANATEL DDD list), e-mail, IPv4/IPv6, vehicle plates (old and Mercosul).
 - Detection must be robust to formatting noise: dots/dashes/slashes/spaces, digits split by spaces, full-width and other Unicode decimal digits, zero-width characters, line breaks inside numbers. Check-digit failures are reported with low confidence (configurable) because typos are common.
 
 Milestone 1 exposes detect and normalize. Offsets are half-open Python string
@@ -29,7 +29,18 @@ Contextual / probabilistic:
 - Person names: gazetteer of Brazilian first names and surnames built from public aggregate statistics (IBGE “Nomes no Brasil”, Censo 2010/2022 aggregated frequency tables; aggregated counts are not personal data — document the source and licence; ship a compact pre-built list, regenerate with a script), plus capitalisation, particles (“da”, “dos”, “de”), honorifics (“Sr.”, “Dra.”), and context cues (“paciente”, “cliente”, “nome:”). Must avoid flagging common capitalised words, city names and brands: keep a curated stop list and measure it.
 - Addresses: logradouro types (Rua, Av., Travessa, Rodovia…), number, complemento, bairro, cidade/UF, CEP.
 - Dates of birth and ages when context says so; RG numbers when context says so (no universal check digit — say so).
+- Bank agency and account numbers with banking context. Recognition is contextual because institutions use different formats and check-digit rules.
 - A plug-in interface so users can add a NER model (e.g. spaCy pt) without making it a dependency. Ship one optional extra that is tested with a fake model.
+
+Milestone 2 adds the contextual entities to `detect`. Built-in contextual scores
+express rule evidence. The optional NER callable receives unmodified text and
+returns original string offsets with model or caller confidence. A shared
+resolver prefers explicit identifier labels over inferred numeric shapes and
+keeps the CEP of a recognized address inside its address span. Name rules and
+NER compete by confidence below explicit identifiers and structured addresses.
+Entity filtering occurs before resolution so a caller can request CEP alone.
+The packaged gazetteer takes a fixed slice of IBGE's national Censo 2022
+rankings to keep install size small. Detection uses the packaged file offline.
 
 ## Pseudonymisation
 
@@ -53,7 +64,9 @@ Strategies, chosen per entity type:
 
 ## CLI
 
-- `velado scan <file|->` — table or JSON of findings.
+- Milestone 2 implements `velado scan <file|->` for UTF-8 input, with a table
+  by default and a JSON findings array when selected. Exit statuses distinguish
+  input errors and invalid arguments. Findings and empty results both succeed.
 - `velado pseudonymize <file|-> --session <id> [--strategy ...]` and `velado restore`.
 - `velado eval` — run the bundled evaluation corpus and print precision/recall/F1 per entity.
 - JSONL batch mode for large files; exit codes documented.

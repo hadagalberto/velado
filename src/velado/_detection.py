@@ -1,13 +1,13 @@
 """Scan normalized text and project ranked matches into the original text."""
 
 import re
-from collections import defaultdict
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
-from datetime import date
-from itertools import pairwise
+from dataclasses import replace
+from itertools import chain, pairwise
 
+from ._candidates import Candidate, Evidence, select
 from ._checksums import CHECKSUMS
+from ._contextual import contextual
 from ._formats import (
     GAP,
     boleto_shape,
@@ -19,12 +19,13 @@ from ._formats import (
 )
 from ._normalization import normalize
 from ._types import Entity, Finding
+from .ner import NERDetector
 
 _DIGIT_GROUP = re.compile(r"[0-9]+")
 _WORD = re.compile(r"\w")
 _GAP = re.compile(GAP)
 _TIGHT_GAP = frozenset("./-")
-_DATE = re.compile(r"([0-9]{2})/([0-9]{2})/([0-9]{4})")
+_DATE_LIKE = re.compile(r"[0-9]{2}([./-])[0-9]{2}\1[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _LABELS = {
     Entity.CPF: "cpf",
     Entity.CNPJ: "cnpj",
@@ -73,20 +74,6 @@ _NUMERIC_LENGTHS = {
     Entity.PHONE: (10, 11, 12, 13),
     Entity.BOLETO: (47, 48),
 }
-
-
-@dataclass(frozen=True, slots=True)
-class _Candidate:
-    start: int
-    end: int
-    entity: Entity
-    value: str
-    evidence: int
-    quality: int
-
-    @property
-    def rank(self) -> tuple[int, int, int]:
-        return self.evidence, self.quality, len(self.value)
 
 
 def _label_before(text: str, start: int) -> Entity | None:
@@ -146,17 +133,10 @@ def _numeric_value(entity: Entity, digits: str, label: Entity | None, display: s
     elif entity is Entity.CNS and digits[0] not in "12789":
         return None
     elif entity is Entity.CEP:
-        if digits == "00000000":
+        if digits == "00000000" or (
+            label is not entity and _DATE_LIKE.fullmatch(display.replace(" ", ""))
+        ):
             return None
-        calendar = _DATE.fullmatch(display.replace(" ", ""))
-        if calendar and label is not entity:
-            day, month, year = map(int, calendar.groups())
-            try:
-                date(year, month, day)
-            except ValueError:
-                pass
-            else:
-                return None
     elif entity is Entity.CREDIT_CARD and not card_prefix(digits):
         return None
     elif entity is Entity.BOLETO and not boleto_shape(digits):
@@ -164,34 +144,36 @@ def _numeric_value(entity: Entity, digits: str, label: Entity | None, display: s
     return phone_value(digits) if entity is Entity.PHONE else digits
 
 
-def _evidence(entity: Entity, label: Entity | None, display: str, whole_run: bool) -> int:
+def _evidence(entity: Entity, label: Entity | None, display: str, whole_run: bool) -> Evidence:
     # Exact labels and conventional masks outrank bare or partially split values.
     if label is entity:
-        return 5
+        return Evidence.LABELLED_CEP if entity is Entity.CEP else Evidence.LABELLED_IDENTIFIER
     mask = _MASKS.get(entity)
     if mask and mask.fullmatch(display.replace(" ", "")):
-        return 3
+        return Evidence.CONVENTIONAL_MASK
     if whole_run or (display.isascii() and display.isalnum()):
-        return 2
-    return 1
+        return Evidence.BARE_NUMBER
+    return Evidence.PARTIAL_NUMBER
 
 
-def _candidate(start: int, end: int, entity: Entity, value: str, evidence: int) -> _Candidate:
+def _candidate(start: int, end: int, entity: Entity, value: str, evidence: Evidence) -> Candidate:
     checksum = CHECKSUMS.get(entity)
     if checksum is None:
         quality = 1
     else:
         # Repdigits can accidentally satisfy the modular equations.
         quality = 2 if len(set(value)) > 1 and checksum(value) else 0
-    return _Candidate(start, end, entity, value, evidence, quality)
+    return Candidate(start, end, entity, value, evidence, quality)
 
 
-def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[_Candidate]:
+def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
     for start, end, entity, value in formatted_candidates(text, entities):
-        evidence = 4
-        if entity is Entity.PLATE and text.count(" ", start, end) > 1:
-            evidence = 5 if _label_before(text, start) is entity else 1
-        yield _Candidate(start, end, entity, value, evidence, 1)
+        evidence = Evidence.DISTINCT_FORMAT
+        if _label_before(text, start) is entity:
+            evidence = Evidence.LABELLED_IDENTIFIER
+        elif entity is Entity.PLATE and text.count(" ", start, end) > 1:
+            evidence = Evidence.PARTIAL_NUMBER
+        yield Candidate(start, end, entity, value, evidence)
 
     if Entity.CNPJ in entities:
         for start, end, value in cnpj_candidates(text):
@@ -219,29 +201,32 @@ def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[_Candidate]:
             yield _candidate(start, end, entity, canonical, evidence)
 
 
-def _select(candidates: Iterable[_Candidate], length: int) -> list[_Candidate]:
-    # Rank has a fixed number of possible values because candidate widths are bounded.
-    by_rank: dict[tuple[int, int, int], list[_Candidate]] = defaultdict(list)
-    for candidate in candidates:
-        by_rank[candidate.rank].append(candidate)
-    occupied = bytearray(length)
-    accepted: dict[int, list[_Candidate]] = {}
-    for rank in sorted(by_rank, reverse=True):
-        for candidate in by_rank[rank]:
-            left, right = candidate.start, candidate.end
-            if left in accepted:
-                previous = accepted[left][0]
-                if previous.end == right and previous.rank == rank:
-                    accepted[left].append(candidate)
-            elif not any(occupied[left:right]):
-                accepted[left] = [candidate]
-                occupied[left:right] = b"\1" * (right - left)
-    return [
-        candidate
-        for start in range(length)
-        if start in accepted
-        for candidate in sorted(accepted[start], key=lambda match: match.entity)
-    ]
+def _ner_candidates(text: str, enabled: frozenset[Entity], ner: NERDetector) -> Iterator[Candidate]:
+    detector_id = ner.detector_id
+    if not isinstance(detector_id, str) or not detector_id.strip():
+        raise ValueError("NER detector_id must be a nonempty string")
+    for match in ner(text):
+        if not isinstance(match.entity, Entity):
+            raise ValueError("NER match entity must be a velado Entity")
+        if match.entity not in enabled:
+            continue
+        if (
+            type(match.start) is not int
+            or type(match.end) is not int
+            or not 0 <= match.start < match.end <= len(text)
+        ):
+            raise ValueError("NER match must be a nonempty interval in the original text")
+        if not isinstance(match.confidence, (int, float)) or not 0 <= match.confidence <= 1:
+            raise ValueError("NER confidence must be in [0, 1]")
+        yield Candidate(
+            match.start,
+            match.end,
+            match.entity,
+            None,
+            Evidence.NAME_OR_NER,
+            confidence=match.confidence,
+            detector_id=detector_id,
+        )
 
 
 def detect(
@@ -250,12 +235,14 @@ def detect(
     entities: Iterable[Entity] | None = None,
     report_invalid: bool = True,
     invalid_confidence: float = 0.3,
+    ner: NERDetector | None = None,
 ) -> list[Finding]:
-    """Find deterministic identifiers and return exact original-text slices.
+    """Find personal data and return exact original-text slices.
 
     Restrict the scan with *entities*. Shape matches with invalid check digits
     receive *invalid_confidence*, or are omitted if *report_invalid* is false.
-    Equally ranked identifiers occupying the same span can both be returned.
+    Equally ranked entities occupying the same span can both be returned.
+    The optional NER detector receives the original text.
     """
     if not 0 <= invalid_confidence < 1:
         raise ValueError("invalid_confidence must be in [0, 1)")
@@ -263,20 +250,28 @@ def detect(
     if not enabled or not text:
         return []
     search = normalize(text)
+
+    def candidates() -> Iterator[Candidate]:
+        for candidate in chain(_candidates(search.text, enabled), contextual(search.text, enabled)):
+            span = search.original_span(candidate.start, candidate.end)
+            yield replace(candidate, start=span.start, end=span.end)
+        if ner is not None:
+            yield from _ner_candidates(text, enabled, ner)
+
     findings = []
-    for candidate in _select(_candidates(search.text, enabled), len(search.text)):
+    for candidate in select(candidates(), len(text)):
         if not candidate.quality and not report_invalid:
             continue
-        span = search.original_span(candidate.start, candidate.end)
+        value = text[candidate.start : candidate.end]
         findings.append(
             Finding(
-                span.start,
-                span.end,
+                candidate.start,
+                candidate.end,
                 candidate.entity,
-                text[span.start : span.end],
-                candidate.value,
-                1.0 if candidate.quality else invalid_confidence,
-                candidate.entity.value,
+                value,
+                candidate.normalized if candidate.normalized is not None else normalize(value).text,
+                candidate.confidence if candidate.quality else invalid_confidence,
+                candidate.detector_id or candidate.entity.value,
             )
         )
     return findings

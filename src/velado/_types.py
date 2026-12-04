@@ -3,7 +3,7 @@ from enum import StrEnum
 
 
 class Entity(StrEnum):
-    """Identifier families recognized by the deterministic detectors."""
+    """Personal data families recognized by the detectors."""
 
     CPF = "cpf"
     CNPJ = "cnpj"
@@ -21,6 +21,13 @@ class Entity(StrEnum):
     IPV6 = "ipv6"
     PLATE = "plate"
     BOLETO = "boleto"
+    NAME = "name"
+    ADDRESS = "address"
+    BIRTH_DATE = "birth_date"
+    AGE = "age"
+    RG = "rg"
+    BANK_AGENCY = "bank_agency"
+    BANK_ACCOUNT = "bank_account"
 
 
 @dataclass(frozen=True, slots=True)

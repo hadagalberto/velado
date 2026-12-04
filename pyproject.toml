@@ -5,11 +5,11 @@ build-backend = "hatchling.build"
 [project]
 name = "velado"
 version = "0.1.0"
-description = "Deterministic detection of Brazilian personal data in text"
+description = "Detection of Brazilian personal data in text"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND LicenseRef-IBGE-Open-Data"
+license-files = ["LICENSE", "src/velado/data/ibge_names.LICENSE.txt"]
 classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -18,10 +18,14 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.scripts]
+velado = "velado._cli:main"
+
 [project.optional-dependencies]
 crypto = ["cryptography>=44"]
 openai = ["openai>=1"]
 anthropic = ["anthropic>=0.40"]
+spacy = ["spacy>=3.8"]
 dev = [
     "build>=1.2",
     "hypothesis>=6.138",
@@ -33,7 +37,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/README.md", "/README.en.md", "/SPEC.md", "/LICENSE"]
+include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/README.en.md", "/SPEC.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/velado"]
@@ -48,11 +52,12 @@ select = ["E", "F", "I", "B", "UP", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 # Unicode confusables are intentional inputs in the normalization vectors.
 "tests/test_detection.py" = ["RUF001"]
+"tests/test_contextual.py" = ["RUF001"]
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

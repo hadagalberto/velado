@@ -1,6 +1,6 @@
 # velado
 
-Biblioteca Python para detectar identificadores brasileiros em texto. A instalação a partir
+Biblioteca Python para detectar dados pessoais brasileiros em texto. A instalação a partir
 de um checkout requer Python 3.11 ou superior. No ambiente Python escolhido, execute
 `python -m pip install .` a partir da raiz do repositório.
 
@@ -14,4 +14,7 @@ assert text[finding.start : finding.end] == "123.456.789-09"
 ```
 
 Consulte os [formatos, níveis de confiança e limitações](docs/detectors.md).
+O comando `velado scan - --format json` lê texto UTF-8 da entrada padrão e
+lista os dados encontrados. Para ler um arquivo, passe seu caminho no lugar de `-`.
+
 [Read the English README](README.en.md).

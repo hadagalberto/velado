@@ -1,0 +1,15 @@
+Source: Instituto Brasileiro de Geografia e Estatística (IBGE), Censo
+Demográfico 2022, Nomes no Brasil, national aggregate frequency rankings.
+https://censo2022.ibge.gov.br/nomes/
+https://servicodados.ibge.gov.br/api/v3/nomes/2022/localidade/0/ranking/nome
+https://servicodados.ibge.gov.br/api/v3/nomes/2022/localidade/0/ranking/sobrenome
+
+Reuse: Brazilian Federal Decree 8.777/2016, arts. 2 III, 3 IV and 4, as
+amended by Decree 9.903/2019. The federal open data policy permits reuse of
+published open data with attribution to the source. The API does not specify
+a named SPDX or Creative Commons license for these rankings.
+https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2016/decreto/d8777.htm
+
+Velado extracts and sorts individual tokens from the top 1,200 first names
+and top 1,500 surnames, and discards the ranks and frequencies from the
+packaged file. No individual records or full names are used in this extract.

@@ -18,7 +18,7 @@ _ALNUM = "[A-Za-z0-9]"
 _ALPHA = "[A-Za-z]"
 _DIGIT = "[0-9]"
 _HEX = "[A-Fa-f0-9]"
-_CNPJ = re.compile(r"(?<!\w)" + GAP.join([_ALNUM] * 12 + [_DIGIT] * 2) + r"(?!\w)")
+_CNPJ = re.compile(r"(?<!\w)" + GAP.join([_ALNUM] * 12 + [_DIGIT] * 2) + r"(?!\w|[./-][0-9])")
 
 # Banco Central DICT and RFC 9562 §§4.1, 5.4: UUID layout, version and variant.
 # https://www.bcb.gov.br/content/estabilidadefinanceira/pix/API-DICT.html
