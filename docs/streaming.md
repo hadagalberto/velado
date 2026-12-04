@@ -61,6 +61,14 @@ assert restore("[1] Idade: <<IDADE_1>>", vault) == "[1] Idade: 42"
 
 ## Limitações conhecidas
 
+Substitutos curtos, como uma idade de dois dígitos, também correspondem a
+ocorrências casuais do mesmo valor na resposta. Com o substituto `48`, a
+frase "prazo de 48 horas" volta como "prazo de 42 horas". Prefira tokens
+para idades, CEPs e outros valores curtos que serão restaurados.
+Referências só ao sobrenome, nomes em ordem invertida ("Souza, Ana"),
+espaços duplicados dentro do nome e acentos escritos como marcas
+combinantes separadas não são restaurados.
+
 Aliases indicam a associação sem autenticar quem os escreveu. Um texto
 que introduza um alias conhecido pode fazer a restauração revelar o
 original. Cofres distintos podem atribuir o mesmo token a valores

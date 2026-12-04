@@ -70,6 +70,14 @@ porque consta do ranking de sobrenomes. Os falsos positivos incluem números adm
 inválido com forma de CEP. Nenhum dado de produção foi usado para estimar
 a cobertura dos detectores.
 
+O gerador varia nomes, CPF, e-mail, IPs, telefone, datas, idades, RG, conta,
+agência, CEP, Pix e endereço a cada rodada, mas repete um único valor de
+cartão, CNH, RENAVAM, CNS, PIS, título de eleitor e boleto, e alterna dois
+CNPJs e duas placas. Para essas entidades, a revocação 1 mede a robustez
+aos quatro modelos de texto e à formatação, não a diversidade de valores.
+Os testes de propriedade em `tests/test_review_properties.py` cobrem
+ruído de formatação e dígitos Unicode nesses identificadores.
+
 ## ReDoS e vazão
 
 A suíte inventaria e testa as expressões regulares da biblioteca com
