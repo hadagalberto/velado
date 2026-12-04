@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
-from unicodedata import category, decimal
+from unicodedata import category, decimal, normalize
 
 from ._types import Entity
 from ._vault import Entry, Vault
@@ -13,6 +13,17 @@ _GAPS = frozenset("./-()\u2010\u2011\u2012\u2013\u2014\u2212")
 
 def digits(text: str) -> str:
     return "".join(str(decimal(char)) for char in text if char.isdecimal())
+
+
+def fold(text: str) -> str:
+    """Ignore case and diacritics of precomposed letters, and read any space as one space.
+
+    Models often restore Portuguese accents on ASCII surrogates ("Mario" as
+    "Mário") or wrap a name across lines. The mapping keeps one output unit
+    per case-folded input unit, so the lookahead bound is unchanged. A decomposed
+    combining mark is a separate character and does not match.
+    """
+    return "".join(" " if char.isspace() else normalize("NFD", char)[0] for char in text.casefold())
 
 
 def _word(char: str) -> bool:
@@ -42,7 +53,7 @@ class _Node:
 
 
 def spellings(entry: Entry) -> Iterator[tuple[str, str, str]]:
-    value = entry.alias.casefold()
+    value = fold(entry.alias)
     if entry.token:
         yield "token", value, entry.original
     elif entry.entity is Entity.CPF:
@@ -79,7 +90,7 @@ def _walk(
                 continue
             key = str(decimal(char)) if char.isdecimal() else char
         else:
-            key = char.casefold()
+            key = fold(char)
         for unit in key:
             child = node.children.get(unit)
             if child is None or index >= child.width:

@@ -6,7 +6,9 @@ para cada pedaço e `finish()` no fim. Um cofre expirado ou destruído impede
 novas chamadas à restauração, inclusive em fluxos já abertos.
 
 Tokens, nomes e demais substitutos aceitam mudanças de maiúsculas e
-minúsculas. CPF e telefone aceitam alterações de separadores e dígitos
+minúsculas e de acentos em letras pré-compostas, como `Mário` para o
+substituto `Mario`. Qualquer caractere de espaço, inclusive uma quebra de
+linha, corresponde a um espaço do substituto. CPF e telefone aceitam alterações de separadores e dígitos
 decimais Unicode. Um telefone pode vir com ou sem o prefixo brasileiro.
 Para conter o texto retido, essas variações são reconhecidas quando têm
 até o mesmo comprimento do substituto publicado. Um prenome abreviado

@@ -10,7 +10,7 @@ from random import Random
 
 from ._detection import detect
 from ._formats import DROP_SEPARATORS
-from ._restore import collisions, digits, spellings
+from ._restore import collisions, digits, fold, spellings
 from ._surrogate import surrogate
 from ._types import Entity, Finding
 from ._vault import CollisionError, Entry, State, Vault
@@ -70,6 +70,7 @@ def _keys(entry: Entry) -> set[str]:
     keys = {value for _, value, _ in spellings(entry)}
     # Keep the display distinct even when two detectors use different rules.
     keys.add(entry.alias.casefold())
+    keys.add(fold(entry.alias))
     if entry.alias and all(char.isdecimal() or char in " +./-()" for char in entry.alias):
         keys.add(digits(entry.alias))
     if entry.token:
@@ -134,11 +135,15 @@ class _Assignment:
 def _reserve(findings: Iterable[Finding]) -> set[str]:
     reserved: set[str] = set()
     for finding in findings:
-        reserved.update((finding.value.casefold(), finding.normalized.casefold()))
+        values = (finding.value, finding.normalized)
+        reserved.update(value.casefold() for value in values)
+        # Restoration folds case, diacritics and spaces, so a surrogate must also
+        # differ from every original in that comparison.
+        reserved.update(fold(value) for value in values)
         if finding.entity is Entity.PHONE:
             reserved.add(digits(finding.normalized)[2:])
         if finding.entity is Entity.NAME and (words := finding.value.split()):
-            reserved.add(words[0].casefold())
+            reserved.update((words[0].casefold(), fold(words[0])))
     return reserved
 
 
