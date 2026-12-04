@@ -41,6 +41,16 @@ _STOP_TOKENS = frozenset(
     dr dra prof profa senhor senhora sr sra srta
     """.split()
 )
+# Field names that commonly follow a name on the same or the next line. The
+# detector reads a line break as a space, so they must end a name explicitly.
+_FIELD_WORDS = frozenset(
+    """
+    agencia bairro cartao celular cep cidade cnh cnpj cns contato cpf data email endereco
+    estado fone idade nascimento nis nit obs observacao pis placa profissao renavam rg sexo
+    tel telefone uf whatsapp
+    """.split()
+)
+_FIELD_LABEL = re.compile(r" ?[:=]")
 _AMBIGUOUS_FIRST = frozenset("amor aurora flor leao luz rosa vitoria".split())
 _STOP_PHRASES = frozenset(
     {
@@ -140,24 +150,36 @@ def names(text: str) -> Iterator[Candidate]:
 
         count = 1
         surname = False
+        listed = known_first or key in last
         for tail in range(index + 1, stop):
             part = keys[tail]
             if part in PARTICLES:
                 continue
             token = words[tail][0]
+            if part in _STOP_TOKENS or part in _FIELD_WORDS:
+                break
             # Once the name is established, an unlisted capitalised surname stays
-            # in the span instead of reaching the model in clear.
-            if part in _STOP_TOKENS or (
-                part not in last and part not in first and not token[0].isupper()
+            # in the span instead of reaching the model in clear. It must not be a
+            # field label ("Endereço:") or an acronym after a mixed-case name.
+            if (
+                part not in last
+                and part not in first
+                and (
+                    not token[0].isupper()
+                    or _FIELD_LABEL.match(text, words[tail].end())
+                    or (token.isupper() and not word[0].isupper())
+                )
             ):
                 break
             if not cue and (not token[0].isupper() or token.isupper()):
                 break
             surname |= part in last
+            listed |= part in last or part in first
             count += 1
             end = words[tail].end()
 
-        if not cue and not surname:
+        # Unlisted tokens alone ("Nome: Plano Ouro") are not enough evidence.
+        if not listed or (not cue and not surname):
             continue
         if _COMPANY_SUFFIX.match(text, end) or (end < len(text) and text[end] == "@"):
             blocked_until = end
