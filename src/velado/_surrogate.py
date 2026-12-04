@@ -120,8 +120,10 @@ def _identifier(finding: Finding, rng: Random) -> str | None:
         return f"{base[:2]}.{base[2:5]}.{base[5:8]}/{base[8:12]}-{base[12:]}"
     if entity is Entity.CNH:
         base = _number(rng, 9)
-        first, last = cnh_digits(base)
-        return base + str(first) + str(last) if last >= 0 and len(set(base)) > 1 else None
+        check = cnh_digits(base)
+        if check is None or len(set(base)) == 1:
+            return None
+        return base + "".join(map(str, check))
     if entity in {Entity.PIS, Entity.RENAVAM}:
         width = len(digits(finding.value))
         base = _number(rng, width - 1)

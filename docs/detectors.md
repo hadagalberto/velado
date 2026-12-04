@@ -145,8 +145,10 @@ ou na decodificação, e `2` para argumentos inválidos.
   representar outros identificadores além de chaves Pix.
 - Os cálculos completos de CNH e PIS/PASEP/NIT/NIS usam referências públicas de
   implementação. As fontes oficiais consultadas especificam a estrutura, com
-  detalhes insuficientes para confirmar todas as variações. Na CNH, outras
-  implementações divergem no ajuste do segundo dígito em casos raros.
+  detalhes insuficientes para confirmar todas as variações. Na CNH, as
+  implementações públicas divergem no segundo dígito quando o primeiro resto
+  é 10 (cerca de 2,4% das bases). Nesse caso o velado aceita os dígitos de
+  qualquer das duas variantes, e os substitutos evitam essas bases.
 - A tabela de cartões cobre prefixos comuns e pode divergir das atribuições dos
   emissores. Telefones de serviço, prefixos de operadora e números sem DDD
   ficam fora do padrão detectado.

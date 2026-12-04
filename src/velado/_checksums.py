@@ -37,18 +37,31 @@ def cnpj(value: str) -> bool:
 
 # CONTRAN 886/2021, art. 4 I specifies the nine digits and two DVs.
 # https://www.gov.br/transportes/pt-br/assuntos/transito/conteudo-contran/resolucoes/Resolucao8862021.pdf
-# The published resolution omits the weights and special case. Use the
-# descending/ascending implementation and its non-wrapping adjustment.
-# https://gist.github.com/felipecwb/f32f70bf05bdf1ec5663
-def cnh_digits(base: str) -> tuple[int, int]:
-    first = _weighted(base, range(9, 0, -1)) % 11
-    second = _weighted(base, range(1, 10)) % 11
-    adjustment = 2 if first == 10 else 0
-    return first % 10, 0 if second == 10 else second - adjustment
+# The published resolution omits the weights and special case. Public
+# implementations use descending/ascending weights and subtract 2 from the
+# second remainder when the first is 10, but they handle that case differently:
+# https://gist.github.com/felipecwb/f32f70bf05bdf1ec5663 (no wrap, so remainders
+# 0 and 1 leave the base without any DV) and
+# https://github.com/alvarofpp/validate-docbr/blob/main/validate_docbr/CNH.py
+# (adds 11 when negative, then maps 10 to 0). Accept either in that case.
+def _cnh_remainders(base: str) -> tuple[int, int]:
+    return _weighted(base, range(9, 0, -1)) % 11, _weighted(base, range(1, 10)) % 11
+
+
+def cnh_digits(base: str) -> tuple[int, int] | None:
+    """Return the DVs of a base on which the public variants agree."""
+    first, second = _cnh_remainders(base)
+    return None if first == 10 else (first, 0 if second == 10 else second)
 
 
 def cnh(value: str) -> bool:
-    return (int(value[9]), int(value[10])) == cnh_digits(value[:9])
+    first, second = _cnh_remainders(value[:9])
+    actual = (int(value[9]), int(value[10]))
+    if first < 10:
+        return actual == (first, 0 if second == 10 else second)
+    wrapped = (second - 2) % 11
+    variants = {0 if second == 10 else second - 2, 0 if wrapped == 10 else wrapped}
+    return actual[0] == 0 and actual[1] in variants
 
 
 # DENATRAN Portaria 27/2013 art. 1 §1: módulo 11, peso 9, for RENAVAM.
