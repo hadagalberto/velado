@@ -1,9 +1,13 @@
 import json
 import os
 import sqlite3
+import stat
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -17,6 +21,7 @@ from velado import (
     pseudonymize,
     restore,
 )
+from velado._cli import main
 
 KEY = bytes(range(32))
 TEXT = "Contato: secret-synthetic-fixture@example.invalid"
@@ -175,3 +180,28 @@ def test_missing_or_invalid_crypto_configuration(
     with pytest.raises(VaultError, match="does not exist"):
         restore("", EncryptedFileVault(path, key_provider=lambda: KEY, create=False))
     assert not os.path.exists(path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_new_vault_files_and_directories_are_owner_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A permissive umask shows that velado, not the environment, sets the mode.
+    previous = os.umask(0o022)
+    try:
+        path = tmp_path / "vault.sqlite3"
+        vault = EncryptedFileVault(path, key_provider=lambda: KEY)
+        assert pseudonymize(TEXT, vault, entities=[Entity.EMAIL]) == "Contato: <<EMAIL_1>>"
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+        monkeypatch.setenv("VELADO_VAULT_KEY", KEY.hex())
+        monkeypatch.chdir(tmp_path)
+        source = tmp_path / "input.txt"
+        source.write_text("Idade: 42", encoding="utf-8")
+        with patch("sys.stdout", TextIOWrapper(BytesIO(), encoding="utf-8")):
+            assert main(["pseudonymize", str(source), "--session", "perm"]) == 0
+        directory = tmp_path / ".velado"
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+        assert stat.S_IMODE((directory / "session-perm.sqlite3").stat().st_mode) == 0o600
+    finally:
+        os.umask(previous)

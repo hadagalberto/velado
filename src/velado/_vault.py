@@ -139,6 +139,8 @@ class EncryptedFileVault:
     ) -> Iterator[sqlite3.Connection]:
         if not create and not self._path.is_file():
             raise VaultError("the vault does not exist")
+        if create:
+            self._create_private_file()
         mode = "rwc" if create else "rw" if write else "ro"
         try:
             with closing(sqlite3.connect(self._path.as_uri() + f"?mode={mode}", uri=True)) as db:
@@ -146,6 +148,18 @@ class EncryptedFileVault:
                     yield db
         except sqlite3.Error as error:
             raise VaultError("could not access the vault database") from error
+
+    def _create_private_file(self) -> None:
+        # SQLite creates databases with mode 0644 under the usual umask and
+        # gives its journal the database's mode. Create the file owner-only
+        # first. On Windows the mode bits other than read-only are ignored.
+        try:
+            descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return
+        except OSError as error:
+            raise VaultError("could not create the vault file") from error
+        os.close(descriptor)
 
     def _encode(self, state: State) -> bytes:
         data = [

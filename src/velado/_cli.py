@@ -83,7 +83,8 @@ def _transform(args: argparse.Namespace) -> int:
     try:
         directory = args.vault_dir
         if writing:
-            directory.mkdir(parents=True, exist_ok=True)
+            # Owner-only for a new directory; an existing one keeps its mode.
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         vault = EncryptedFileVault(
             directory / f"session-{args.session}.sqlite3",
             create=writing,

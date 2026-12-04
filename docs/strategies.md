@@ -63,6 +63,9 @@ gravações posteriores conservam o prazo original. Um cofre expirado recusa a
 restauração. `destroy()` encerra a sessão e remove a carga criptografada do
 banco ativo, mantendo um marcador para que outras instâncias reconheçam a
 destruição. Use `create=False` para abrir somente um cofre existente.
+Em sistemas POSIX, um arquivo de cofre novo é criado com permissão `0600`,
+e a CLI cria um diretório de cofres novo com `0700`. Arquivos e diretórios
+existentes mantêm a permissão atual.
 
 ```python
 from pathlib import Path
