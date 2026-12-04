@@ -22,13 +22,17 @@ vault = SessionVault()
 assert pseudonymize("CPF 123.456.789-09", vault) == "CPF <<CPF_1>>"
 stream = StreamingRestorer(vault)
 assert stream.feed("Documento: <<cp") == "Documento: "
+assert stream.buffered_characters == len("<<cp")
 assert stream.feed("f_1>>.") == "123.456.789-09."
+assert stream.buffered_characters == 0
 assert stream.finish() == ""
 ```
 
 O fluxo retém de uma chamada para a próxima no máximo o comprimento do
-maior pseudônimo. `buffered_characters` informa esse tamanho em
-caracteres. O índice de aliases usa memória proporcional ao cofre.
+maior pseudônimo. `buffered_characters` informa quantos caracteres de
+entrada aguardam uma decisão naquele momento. O limite cobre esse trecho
+pendente. O índice de aliases usa memória proporcional ao cofre, e cada
+chamada ainda recebe e retorna strings completas.
 
 Quando o início tem a forma de um objeto ou array JSON, a restauração
 atua sobre aliases literais dentro de strings e escapa a substituição.
@@ -49,7 +53,10 @@ assert pseudonymize("Idade: 42", vault) == "Idade: <<IDADE_1>>"
 assert json.loads(restore('{"age":"<<idade_1>>"}', vault)) == {"age": "42"}
 ```
 
+## Limitações conhecidas
+
 Aliases indicam a associação sem autenticar quem os escreveu. Um texto
 que introduza um alias conhecido pode fazer a restauração revelar o
-original. Um prenome isolado também pode ser uma ocorrência casual.
-Controle o destino da saída restaurada como faria com os dados originais.
+original. Cofres distintos podem atribuir o mesmo token a valores
+diferentes. Um prenome isolado também pode ser uma ocorrência casual.
+O aplicativo controla a escolha do cofre e o destino da saída restaurada.

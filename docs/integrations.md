@@ -1,9 +1,10 @@
 # Integrações com OpenAI e Anthropic
 
-Instale o extra `openai` ou `anthropic` a partir do checkout, por exemplo
-`python -m pip install '.[openai,anthropic]'`. Os adaptadores usam OpenAI Python
-2.x e Anthropic Python 0.x a partir da versão 0.75. Passe um cliente oficial
-já configurado e use um cofre por conversa.
+Instale o extra `openai` ou `anthropic`. Em um checkout, passe `".[openai,anthropic]"`
+ao `pip install` para instalar ambos. Os adaptadores usam OpenAI Python 2.x
+e Anthropic Python 0.x a partir da versão 0.75. Passe um cliente oficial já
+configurado e use um cofre por conversa. O aplicativo gerencia as credenciais
+e o ciclo de vida do cliente.
 
 O exemplo usa o SDK da OpenAI com uma resposta local. O corpo enviado ao
 transporte contém o token e a resposta entregue ao aplicativo contém o valor

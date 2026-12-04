@@ -1,3 +1,6 @@
+from collections import Counter
+from pathlib import Path
+
 import pytest
 
 from velado import Entity, Span
@@ -64,3 +67,48 @@ def test_cli_reports_and_gates_per_entity(
     assert main(["eval"]) == 0
     assert main(["eval", "--check"]) == 1
     assert "cpf" in capsys.readouterr().err
+
+
+def test_documented_baseline_reconciles_with_labels_and_cli(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    totals = Counter(
+        label.entity for case in (*generate_corpus(), *ADVERSARIAL) for label in case.labels
+    )
+    # Manual audit of the adversarial annotations: the report about Leão is a
+    # person, even though the name stop list suppresses it. An internal protocol
+    # and the lot resemble CPFs. The lot and part number also share the CNH/PIS/
+    # RENAVAM numeric shapes. The ticket number and broken IPv4 resemble CEPs.
+    missed = Counter({Entity.NAME: 1})
+    extra = Counter(
+        {entity: 2 for entity in (Entity.CPF, Entity.CNH, Entity.PIS, Entity.RENAVAM, Entity.CEP)}
+    )
+    expected = {}
+    for entity in Entity:
+        fn = missed[entity]
+        fp = extra[entity]
+        tp = totals[entity] - fn
+        expected[str(entity)] = (
+            f"{tp / (tp + fp):.4f}",  # Precision is the fraction of predictions that match.
+            f"{tp / (tp + fn):.4f}",  # Recall is the fraction of annotations recovered.
+            f"{2 * tp / (2 * tp + fp + fn):.4f}",  # F1 is their harmonic mean.
+            str(tp),
+            str(fp),
+            str(fn),
+        )
+
+    assert main(["eval", "--check"]) == 0
+    report = [line.split() for line in capsys.readouterr().out.splitlines()[1:]]
+    assert {entity: tuple(metrics) for entity, *metrics in report} == expected
+
+    guide = Path(__file__).resolve().parents[1] / "docs" / "evaluation.md"
+    rows = (
+        line.strip("|").split("|")
+        for line in guide.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| `")
+    )
+    documented = {
+        entity.strip().strip("`"): tuple(metric.strip() for metric in metrics)
+        for entity, *metrics in rows
+    }
+    assert documented == expected

@@ -1,9 +1,10 @@
 # Detectores
 
-Use detect para obter os resultados na ordem do texto. Os limites start e end
-são índices de caracteres Python e formam um intervalo semiaberto. O valor de
-value é a fatia original, incluindo a formatação interna. O campo normalized
-contém a representação canônica e detector_id identifica o detector.
+Use `detect` para obter os resultados na ordem do texto. Os limites `start` e
+`end` são índices de caracteres Python e formam um intervalo semiaberto.
+O campo `value` contém a fatia original, incluindo a formatação interna.
+`normalized` contém a representação canônica e `detector_id` identifica o
+detector.
 
 ~~~python
 from velado import Entity, Span, detect
@@ -26,7 +27,7 @@ Use entities para restringir a busca.
 | Entidade | Forma e representação canônica |
 | --- | --- |
 | CPF, CNH, PIS/PASEP/NIT/NIS | 11 dígitos. A família PIS usa Entity.PIS. |
-| CNPJ | 12 caracteres ASCII alfanuméricos e 2 dígitos verificadores. Letras maiúsculas no resultado. |
+| CNPJ | Base de 12 dígitos na forma numérica ou 12 caracteres ASCII alfanuméricos na nova forma, seguida de 2 dígitos verificadores. Letras maiúsculas no resultado. |
 | Título de eleitor | 12 dígitos, com UF de 01 a 28. Um rótulo permite omitir zeros iniciais. |
 | RENAVAM | 11 dígitos. A forma antiga de 9 dígitos recebe dois zeros iniciais. |
 | CNS | 15 dígitos. Os prefixos 1 e 2 usam o sufixo de geração do SIB. Os prefixos 7, 8 e 9 usam a soma ponderada. |
@@ -154,7 +155,7 @@ ou na decodificação, e `2` para argumentos inválidos.
   arbitrário ficam fora dos formatos suportados.
 - Números sem rótulo e números próximos podem ter interpretações concorrentes.
   A pontuação e os limites entre palavras ajudam a escolher os intervalos.
-  Métricas de precisão e revocação em documentos completos ainda não foram medidas.
+  A [avaliação sintética](evaluation.md) mede precisão e revocação nesses cenários.
 - O vocabulário finito pode omitir nomes raros ou estrangeiros. A lista curada
   cobre somente algumas palavras, cidades e marcas ambíguas. Endereços em formatos
   postais livres, idades em meses e datas de nascimento por extenso podem ficar
@@ -166,6 +167,6 @@ ou na decodificação, e `2` para argumentos inválidos.
   texto original ao pipeline fornecido. Os testes usam um modelo simulado.
   O comportamento, a privacidade e a cobertura de modelos externos dependem
   do pipeline. Tanto a API como a CLI devolvem os valores originais encontrados.
-- Os testes incluem entradas longas adversariais e um limite de tempo opcional
-  via VELADO_BENCHMARK. A resistência a ReDoS em todo ambiente permanece sem
-  uma garantia de tempo de execução.
+- Os testes de ReDoS usam entradas hostis limitadas e um prazo de segurança
+  para o subprocesso. As comparações de vazão exigem `VELADO_BENCHMARK`.
+  O tempo de execução em entradas arbitrárias permanece sem garantia.

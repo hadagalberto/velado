@@ -21,8 +21,8 @@ normalizado na mesma entidade produzem o mesmo hash. O cofre mantém a grafia
 original de substituições reversíveis. Grafias distintas podem receber
 pseudônimos distintos mesmo quando a forma normalizada coincide.
 
-Os substitutos são derivados da chave e respeitam o formato e os dígitos
-verificadores que a entidade possui. CPF, CNPJ e telefone usam a apresentação
+Os substitutos são derivados da chave e seguem os formatos e regras de
+validação da biblioteca. CPF, CNPJ e telefone usam a apresentação
 canônica. O telefone mantém o DDD e o primeiro dígito do assinante. Nomes
 mantêm a quantidade de palavras e as partículas, como `da`. A classificação
 para gênero gramatical usa as primeiras 600 linhas de cada ranking nacional
@@ -50,7 +50,7 @@ assert restore(result, vault) == "CPF 123.456.789-09; Idade: [IDADE]"
 ## Cofres
 
 `SessionVault` mantém as associações na memória. `EncryptedFileVault` requer
-`python -m pip install ".[crypto]"` a partir do checkout. O arquivo SQLite
+o extra `crypto`. Em um checkout, passe `".[crypto]"` ao `pip install`. O arquivo SQLite
 contém o estado da sessão criptografado com AES-256-GCM. Cada gravação usa um
 nonce aleatório de 96 bits. A autenticação inclui o nome do arquivo, que deve
 ser preservado ao mover o cofre. Use `VELADO_VAULT_KEY` com 64 dígitos
@@ -150,6 +150,6 @@ with TemporaryDirectory() as folder:
   ao diretório. Cópias anteriores do arquivo, backups e alterações no relógio
   podem contornar a expiração ou a destruição. A destruição não prova
   apagamento forense ou limpeza de cópias na memória do processo.
-- JSONL limita a leitura a um registro de cada vez. A memória e o custo de
+- JSONL processa um registro de cada vez. A memória e o custo de
   criptografar o estado do cofre crescem com a quantidade de mapeamentos
   reversíveis na sessão.

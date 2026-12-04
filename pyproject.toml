@@ -28,6 +28,8 @@ anthropic = ["anthropic>=0.75,<1", "pydantic>=2,<3"]
 spacy = ["spacy>=3.8"]
 dev = [
     "build>=1.2",
+    # Run the documentation's pip install examples offline.
+    "hatchling>=1.27",
     "hypothesis>=6.138",
     "mypy>=1.18",
     "pytest>=8.4",
@@ -37,7 +39,18 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/README.en.md", "/SPEC.md", "/LICENSE"]
+include = [
+    "/src",
+    "/tests",
+    "/docs",
+    "/scripts",
+    "/README.md",
+    "/README.en.md",
+    "/CHANGELOG.md",
+    "/CONTRIBUTING.md",
+    "/SPEC.md",
+    "/LICENSE",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/velado"]

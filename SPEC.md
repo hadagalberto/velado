@@ -126,5 +126,10 @@ unproven.
 
 - Python 3.11–3.14, hatchling, src layout, `py.typed`, mypy --strict, ruff (lint + format), pytest + hypothesis, coverage ≥ 90 %.
 - CI (GitHub Actions): ubuntu, windows, macos × Python 3.11 and 3.14 (plus 3.12/3.13 on ubuntu); lint, types, tests, eval gate, build sdist/wheel and `twine check`.
-- Docs: README.md (pt-BR primary) + README.en.md, `docs/` for detectors, strategies, streaming, integrations, evaluation, LGPD. Every README example executed by a test.
+- Docs: README.md (pt-BR primary) + README.en.md, `docs/` for detectors, strategies, streaming, integrations, evaluation, LGPD. The test suite executes README and guide examples.
 - Install from git/source documented. Nothing is published to PyPI.
+
+Milestone 5 ships the changelog and contribution guide in the source
+distribution alongside the user guides. The README installation tests use
+pip with the local Git checkout as the remote so CI can verify the documented
+commands independently of network availability and changes on the default branch.

@@ -3,8 +3,8 @@
 `velado eval` imprime precisão, revocação, F1 e os totais de verdadeiros
 positivos (VP), falsos positivos (FP) e falsos negativos (FN) por entidade.
 O modo `--check` usa o mesmo corpus e termina com código 1 se a precisão
-ou a revocação de qualquer entidade cair abaixo do limiar da tabela. Os
-limiares foram fixados na medição inicial e só podem aumentar.
+ou a revocação de qualquer entidade cair abaixo da linha de base. Os
+limiares usam os valores exatos, antes do arredondamento, e só podem aumentar.
 
 ```python
 from contextlib import redirect_stdout
@@ -30,36 +30,44 @@ entidade e os dois índices na string original. Uma sobreposição parcial
 conta como FP e FN. A pontuação usa a configuração padrão do detector,
 que inclui achados de confiança baixa.
 
-| Entidade | VP | FP | FN | Precisão mínima | Revocação mínima |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| cpf | 14 | 2 | 0 | 14/16 | 1 |
-| cnpj | 13 | 0 | 0 | 1 | 1 |
-| cnh | 13 | 2 | 0 | 13/15 | 1 |
-| pis | 12 | 2 | 0 | 12/14 | 1 |
-| titulo_eleitor | 12 | 0 | 0 | 1 | 1 |
-| renavam | 12 | 2 | 0 | 12/14 | 1 |
-| cns | 12 | 0 | 0 | 1 | 1 |
-| credit_card | 12 | 0 | 0 | 1 | 1 |
-| pix_evp | 12 | 0 | 0 | 1 | 1 |
-| cep | 13 | 2 | 0 | 13/15 | 1 |
-| phone | 13 | 0 | 0 | 1 | 1 |
-| email | 13 | 0 | 0 | 1 | 1 |
-| ipv4 | 12 | 0 | 0 | 1 | 1 |
-| ipv6 | 12 | 0 | 0 | 1 | 1 |
-| plate | 12 | 0 | 0 | 1 | 1 |
-| boleto | 12 | 0 | 0 | 1 | 1 |
-| name | 26 | 0 | 1 | 1 | 26/27 |
-| address | 13 | 0 | 0 | 1 | 1 |
-| birth_date | 12 | 0 | 0 | 1 | 1 |
-| age | 12 | 0 | 0 | 1 | 1 |
-| rg | 12 | 0 | 0 | 1 | 1 |
-| bank_agency | 12 | 0 | 0 | 1 | 1 |
-| bank_account | 12 | 0 | 0 | 1 | 1 |
+## Resultados
 
-Casos sintéticos revelam regressões dentro da cobertura do corpus. A
-medição inicial inclui um nome raro perdido e números administrativos
-classificados como dados pessoais. A precisão e a revocação em dados
-reais precisam de avaliação própria.
+A tabela apresenta a medição atual, com quatro casas decimais como na CLI.
+Na linha de base, a precisão mínima é de 14/16 para CPF, 13/15 para CNH e
+CEP, 12/14 para PIS e RENAVAM e 1 para as demais entidades. A revocação
+mínima é de 26/27 para nomes e 1 para todas as demais.
+
+| Entidade | Precisão | Revocação | F1 | VP | FP | FN |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `cpf` | 0.8750 | 1.0000 | 0.9333 | 14 | 2 | 0 |
+| `cnpj` | 1.0000 | 1.0000 | 1.0000 | 13 | 0 | 0 |
+| `cnh` | 0.8667 | 1.0000 | 0.9286 | 13 | 2 | 0 |
+| `pis` | 0.8571 | 1.0000 | 0.9231 | 12 | 2 | 0 |
+| `titulo_eleitor` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `renavam` | 0.8571 | 1.0000 | 0.9231 | 12 | 2 | 0 |
+| `cns` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `credit_card` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `pix_evp` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `cep` | 0.8667 | 1.0000 | 0.9286 | 13 | 2 | 0 |
+| `phone` | 1.0000 | 1.0000 | 1.0000 | 13 | 0 | 0 |
+| `email` | 1.0000 | 1.0000 | 1.0000 | 13 | 0 | 0 |
+| `ipv4` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `ipv6` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `plate` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `boleto` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `name` | 1.0000 | 0.9630 | 0.9811 | 26 | 0 | 1 |
+| `address` | 1.0000 | 1.0000 | 1.0000 | 13 | 0 | 0 |
+| `birth_date` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `age` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `rg` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `bank_agency` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+| `bank_account` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
+
+Os 64 textos somam 298 verdadeiros positivos, 10 falsos positivos e um
+falso negativo. A lista de termos ambíguos suprimiu `Leão` em um contexto
+de pessoa. Os falsos positivos incluem números administrativos e um IPv4
+inválido com forma de CEP. Nenhum dado de produção foi usado para estimar
+a cobertura dos detectores.
 
 ## ReDoS e vazão
 
@@ -73,3 +81,8 @@ Defina `VELADO_BENCHMARK=1` no ambiente e execute
 tamanhos de entrada. Nesse modo o teste também compara os tempos conforme
 a entrada dobra. A suíte padrão verifica a contagem de achados sem
 comparar tempos de execução.
+
+Uma execução local em Windows com Python 3.11 mediu 374,2, 444,9 e
+265,2 KiB/s para 4.608, 9.216 e 18.432 bytes, respectivamente. A entrada
+consistia na repetição de um mesmo registro sintético com CPF e e-mail.
+Os números variam com a máquina e a carga de trabalho.
