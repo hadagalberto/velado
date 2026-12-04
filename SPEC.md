@@ -17,6 +17,14 @@ Deterministic, check-digit validated identifiers (cite the official rule for eac
 - CEP, Brazilian phone numbers (landline/mobile, with/without +55, DDD validation against the ANATEL DDD list), e-mail, IPv4/IPv6, vehicle plates (old and Mercosul), bank agency/account when introduced by context words.
 - Detection must be robust to formatting noise: dots/dashes/slashes/spaces, digits split by spaces, full-width and other Unicode decimal digits, zero-width characters, line breaks inside numbers. Check-digit failures are reported with low confidence (configurable) because typos are common.
 
+Milestone 1 exposes detect and normalize. Offsets are half-open Python string
+indices, so callers can slice the original text directly. Shape matches and valid
+checksums have confidence 1.0. Invalid checksums default to 0.3 and can be
+suppressed. Where formats collide, explicit labels and conventional formatting
+provide stronger evidence, and equally ranked matches on the same span are
+retained. This preserves ambiguity in unlabeled values such as PIS and RENAVAM
+without swallowing separately formatted identifiers.
+
 Contextual / probabilistic:
 - Person names: gazetteer of Brazilian first names and surnames built from public aggregate statistics (IBGE “Nomes no Brasil”, Censo 2010/2022 aggregated frequency tables; aggregated counts are not personal data — document the source and licence; ship a compact pre-built list, regenerate with a script), plus capitalisation, particles (“da”, “dos”, “de”), honorifics (“Sr.”, “Dra.”), and context cues (“paciente”, “cliente”, “nome:”). Must avoid flagging common capitalised words, city names and brands: keep a curated stop list and measure it.
 - Addresses: logradouro types (Rua, Av., Travessa, Rodovia…), number, complemento, bairro, cidade/UF, CEP.

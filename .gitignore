@@ -1,9 +1,13 @@
 node_modules/
 .venv/
+.uv-cache/
+.uv-python/
+.velado-tools/
 __pycache__/
 *.pyc
 coverage/
 .coverage
+.coverage.*
 dist/
 build/
 .pytest_cache/
