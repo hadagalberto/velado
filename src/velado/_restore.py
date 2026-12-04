@@ -167,6 +167,9 @@ class StreamingRestorer:
             self._expires = state.expires
         self._vault = vault
         self._json = json_strings
+        # Automatic mode only guesses from the first characters. Prose such as
+        # "[1] ..." can look like JSON, so it also restores outside strings.
+        self._automatic = json_strings is None
         self._opening = ""
         self._quoted = False
         self._escape = 0
@@ -179,6 +182,10 @@ class StreamingRestorer:
 
     def _emit(self, match: _Match) -> str:
         return json.dumps(match.original)[1:-1] if self._json else match.original
+
+    @staticmethod
+    def _raw(match: _Match) -> str:
+        return match.original
 
     def _push(self, chunk: str) -> Iterator[str]:
         for char in chunk:
@@ -199,6 +206,13 @@ class StreamingRestorer:
             elif self._json and (not self._quoted or char in {'"', "\\"}):
                 if self._quoted:
                     yield from self._matcher.push("", self._emit, final=True)
+                elif self._automatic:
+                    if char != '"':
+                        # Prose can resemble JSON. Outside strings, aliases are
+                        # restored as written, without JSON escaping.
+                        yield from self._matcher.push(char, self._raw)
+                        continue
+                    yield from self._matcher.push("", self._raw, final=True)
                 if char == '"':
                     self._quoted = not self._quoted
                     self._matcher.previous = ""
@@ -222,7 +236,8 @@ class StreamingRestorer:
             raise ValueError("the restorer has finished")
         self._vault._check_live(self._expires)
         self._finished = True
-        result = "".join(self._matcher.push("", self._emit, final=True))
+        emit = self._raw if self._json and not self._quoted else self._emit
+        result = "".join(self._matcher.push("", emit, final=True))
         self._matcher = Matcher(())
         return result
 

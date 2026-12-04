@@ -36,8 +36,11 @@ chamada ainda recebe e retorna strings completas.
 
 Quando o início tem a forma de um objeto ou array JSON, a restauração
 atua sobre aliases literais dentro de strings e escapa a substituição.
+No modo automático, aliases fora de strings também são restaurados, sem
+escape, porque um texto como `[1] ...` ou `[nota] ...` pode parecer JSON.
 Passe `json_strings=True` para escolher esse modo explicitamente, inclusive
 para uma string JSON na raiz, ou `json_strings=False` para texto simples.
+No modo explícito, somente o conteúdo de strings JSON é restaurado.
 O mecanismo preserva os escapes existentes e não valida o documento inteiro.
 Aliases representados total ou parcialmente por sequências de escape
 JSON, como um delimitador escrito com `\u003c`, ficam fora da correspondência.
@@ -51,6 +54,7 @@ from velado import SessionVault, pseudonymize, restore
 vault = SessionVault()
 assert pseudonymize("Idade: 42", vault) == "Idade: <<IDADE_1>>"
 assert json.loads(restore('{"age":"<<idade_1>>"}', vault)) == {"age": "42"}
+assert restore("[1] Idade: <<IDADE_1>>", vault) == "[1] Idade: 42"
 ```
 
 ## Limitações conhecidas
