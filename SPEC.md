@@ -1,0 +1,68 @@
+# velado — pseudonimização de dados pessoais brasileiros para pipelines de LLM
+
+## Purpose
+
+Brazilian companies want to send support tickets, contracts, medical notes and chat logs to LLM APIs, but LGPD (Lei 13.709/2018) makes personal data in those prompts a liability. `velado` finds Brazilian personal data in text, replaces it with consistent pseudonyms before the text leaves the company, and restores the originals in the model's answer, including while the answer is streaming.
+
+Python ≥ 3.11 library + CLI. Pure Python core (regex + validators); optional extras for crypto and SDK integrations.
+
+## Detection
+
+Each detector returns spans `(start, end, entity, value, normalized, confidence, detector_id)` over the ORIGINAL text, even after normalisation.
+
+Deterministic, check-digit validated identifiers (cite the official rule for each in code):
+- CPF; CNPJ, numeric and the alphanumeric CNPJ (IN RFB nº 2.229/2024, check digits over ASCII values minus 48);
+- CNH, PIS/PASEP/NIT/NIS, título de eleitor (with UF code rules), RENAVAM, CNS (cartão SUS, definitive and provisional);
+- credit card PANs (Luhn + IIN/length table), Pix EVP keys (UUID v4), boleto/convênio linha digitável;
+- CEP, Brazilian phone numbers (landline/mobile, with/without +55, DDD validation against the ANATEL DDD list), e-mail, IPv4/IPv6, vehicle plates (old and Mercosul), bank agency/account when introduced by context words.
+- Detection must be robust to formatting noise: dots/dashes/slashes/spaces, digits split by spaces, full-width and other Unicode decimal digits, zero-width characters, line breaks inside numbers. Check-digit failures are reported with low confidence (configurable) because typos are common.
+
+Contextual / probabilistic:
+- Person names: gazetteer of Brazilian first names and surnames built from public aggregate statistics (IBGE “Nomes no Brasil”, Censo 2010/2022 aggregated frequency tables; aggregated counts are not personal data — document the source and licence; ship a compact pre-built list, regenerate with a script), plus capitalisation, particles (“da”, “dos”, “de”), honorifics (“Sr.”, “Dra.”), and context cues (“paciente”, “cliente”, “nome:”). Must avoid flagging common capitalised words, city names and brands: keep a curated stop list and measure it.
+- Addresses: logradouro types (Rua, Av., Travessa, Rodovia…), number, complemento, bairro, cidade/UF, CEP.
+- Dates of birth and ages when context says so; RG numbers when context says so (no universal check digit — say so).
+- A plug-in interface so users can add a NER model (e.g. spaCy pt) without making it a dependency. Ship one optional extra that is tested with a fake model.
+
+## Pseudonymisation
+
+Strategies, chosen per entity type:
+- `token`: `<<CPF_1>>`, `<<NOME_2>>` — stable per session.
+- `surrogate`: format-preserving fakes that pass the same validators (a fake CPF with valid check digits, a fake name drawn from the gazetteer with the same number of tokens and grammatical gender when inferable, a fake phone in the same DDD). Surrogates must never collide with an original value in the same text and must be deterministic per session key.
+- `mask`: `***.456.789-**` style partial masking.
+- `hash`: keyed HMAC-SHA-256 (truncated, documented), for analytics.
+- `redact`: `[CPF]`, irreversible.
+
+## Vault and restoration
+
+- A session vault maps pseudonym → original. In-memory by default; optional encrypted file vault (AES-256-GCM via `cryptography`, key from env or KMS callback), with TTL and explicit `destroy()`.
+- `restore(text)` replaces pseudonyms in model output. Must handle the model rewriting the pseudonym: case changes, punctuation changes in surrogate CPFs/phones, first-name-only references to a full surrogate name, and tokens inside JSON strings.
+- Streaming restorer: feed chunks (as they arrive from an LLM stream), emit restored text as early as possible, never emit a partial pseudonym, never hold more than the longest pseudonym of buffered text. Property test: any chunking of the same stream yields identical output.
+
+## Integrations (optional extras)
+
+- `velado.integrations.openai` and `velado.integrations.anthropic`: wrap the official Python SDK clients so `messages.create` / `chat.completions.create` (sync, async, streaming, tool calls and tool results) are pseudonymised on the way out and restored on the way back. Tests use the SDKs with an `httpx.MockTransport` (no network, no keys).
+- Plain function API for everything else.
+
+## CLI
+
+- `velado scan <file|->` — table or JSON of findings.
+- `velado pseudonymize <file|-> --session <id> [--strategy ...]` and `velado restore`.
+- `velado eval` — run the bundled evaluation corpus and print precision/recall/F1 per entity.
+- JSONL batch mode for large files; exit codes documented.
+
+## Evaluation
+
+- A synthetic labelled corpus generator (realistic support tickets, contracts, clinical notes, WhatsApp-style messages, in Portuguese) using only synthetic values, plus a separate hand-written adversarial set (noise, line breaks, near-miss numbers that fail check digits, names that are also common words: “Rosa”, “Luz”, “Leão”, cities like “São Paulo” vs person “Paulo”).
+- CI gate on per-entity precision and recall thresholds, reported in `docs/evaluation.md`. Thresholds are set from a measured baseline and may only go up.
+- ReDoS safety: every pattern tested against adversarial long inputs with a step/time bound; linear-time scanning (benchmark opt-in).
+
+## LGPD notes
+
+`docs/lgpd.md` (pt-BR) explains, citing the law text from planalto.gov.br: pseudonimização (art. 13, §4º), anonimização (art. 5º, III and XI; art. 12), why pseudonymised data is still personal data, and what velado does and does not guarantee. Not legal advice.
+
+## Quality bar
+
+- Python 3.11–3.14, hatchling, src layout, `py.typed`, mypy --strict, ruff (lint + format), pytest + hypothesis, coverage ≥ 90 %.
+- CI (GitHub Actions): ubuntu, windows, macos × Python 3.11 and 3.14 (plus 3.12/3.13 on ubuntu); lint, types, tests, eval gate, build sdist/wheel and `twine check`.
+- Docs: README.md (pt-BR primary) + README.en.md, `docs/` for detectors, strategies, streaming, integrations, evaluation, LGPD. Every README example executed by a test.
+- Install from git/source documented. Nothing is published to PyPI.
