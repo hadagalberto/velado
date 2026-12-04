@@ -15,3 +15,8 @@
 - READMEs em português e inglês com instalação via Git e exemplos
   executados pela suíte. Guias de detecção, estratégias, streaming,
   integrações, avaliação e LGPD.
+- Revisão de 2026-12 ([relatório](docs/REVIEW-2026-12.md)): restauração
+  fora de strings no modo JSON automático, substitutos de nome restaurados
+  com acentos e quebras de linha, nomes com sobrenomes fora do vocabulário,
+  CNH com as duas variantes públicas do segundo dígito e cofres criados com
+  permissão restrita em POSIX.
