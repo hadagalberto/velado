@@ -19,7 +19,6 @@ THRESHOLDS = MappingProxyType(
         Entity.PIS: (12 / 14, 1.0),
         Entity.RENAVAM: (12 / 14, 1.0),
         Entity.CEP: (13 / 15, 1.0),
-        Entity.NAME: (1.0, 26 / 27),
     }
 )
 

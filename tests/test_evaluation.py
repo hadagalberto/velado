@@ -75,11 +75,10 @@ def test_documented_baseline_reconciles_with_labels_and_cli(
     totals = Counter(
         label.entity for case in (*generate_corpus(), *ADVERSARIAL) for label in case.labels
     )
-    # Manual audit of the adversarial annotations: the report about Leão is a
-    # person, even though the name stop list suppresses it. An internal protocol
+    # Manual audit of the adversarial annotations: an internal protocol
     # and the lot resemble CPFs. The lot and part number also share the CNH/PIS/
     # RENAVAM numeric shapes. The ticket number and broken IPv4 resemble CEPs.
-    missed = Counter({Entity.NAME: 1})
+    missed: Counter[Entity] = Counter()
     extra = Counter(
         {entity: 2 for entity in (Entity.CPF, Entity.CNH, Entity.PIS, Entity.RENAVAM, Entity.CEP)}
     )

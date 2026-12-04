@@ -18,6 +18,13 @@ _CUE = re.compile(
     rf"(?: ?[:=] ?| )(?:{_TITLE} )?|{_TITLE} )$",
     re.IGNORECASE,
 )
+# A field label or a title is strong enough evidence for a capitalised token
+# outside the gazetteer, such as a rare or foreign name.
+_STRONG_CUE = re.compile(
+    rf"(?<!\w)(?:(?:nome(?: completo| d[oa] {PERSON_CUE})?|{PERSON_CUE}) ?[:=] ?(?:{_TITLE} )?"
+    rf"|{_TITLE} )$",
+    re.IGNORECASE,
+)
 _NONPERSON = re.compile(
     r"(?<!\w)(?:cidade|munic[ií]pio|empresa|marca|loja|estado|bairro|rua|avenida)"
     r"(?: ?[:=] ?| (?:de )?)$",
@@ -31,6 +38,7 @@ _STOP_TOKENS = frozenset(
     idade informe loja ltda marca mercado municipio nascimento natura nome novo nova paciente
     paulista pedido pessoas protocolo registro retorno rua sao santa santo setembro
     solicitacao solicitou suporte teste titular transporte viagem
+    dr dra prof profa senhor senhora sr sra srta
     """.split()
 )
 _AMBIGUOUS_FIRST = frozenset("amor aurora flor leao luz rosa vitoria".split())
@@ -114,10 +122,20 @@ def names(text: str) -> Iterator[Candidate]:
                     break
                 blocked_until = words[tail].end()
             continue
-        if start < blocked_until or key not in first or key in _STOP_TOKENS:
+        if start < blocked_until or key in _STOP_TOKENS:
             continue
         cue = _CUE.search(text, max(0, start - 72), start) is not None
-        if not cue and (not word[0][0].isupper() or word[0].isupper() or key in _AMBIGUOUS_FIRST):
+        known_first = key in first
+        if not known_first:
+            # Only an explicit person cue makes a surname-only token ("Leão") or,
+            # after a field label or title, an unlisted capitalised token a name.
+            if not (
+                cue
+                and word[0][0].isupper()
+                and (key in last or _STRONG_CUE.search(text, max(0, start - 72), start))
+            ):
+                continue
+        elif not cue and (not word[0][0].isupper() or word[0].isupper() or key in _AMBIGUOUS_FIRST):
             continue
 
         count = 1
@@ -127,7 +145,11 @@ def names(text: str) -> Iterator[Candidate]:
             if part in PARTICLES:
                 continue
             token = words[tail][0]
-            if part in _STOP_TOKENS or (part not in last and part not in first):
+            # Once the name is established, an unlisted capitalised surname stays
+            # in the span instead of reaching the model in clear.
+            if part in _STOP_TOKENS or (
+                part not in last and part not in first and not token[0].isupper()
+            ):
                 break
             if not cue and (not token[0].isupper() or token.isupper()):
                 break
@@ -143,6 +165,8 @@ def names(text: str) -> Iterator[Candidate]:
         if start and text[start - 1] == "@":
             continue
         confidence = (0.95 if count > 1 else 0.85) if cue else 0.75
+        if not known_first:
+            confidence = 0.8
         value = unicode_normalize("NFC", text[start:end])
         yield Candidate(start, end, Entity.NAME, value, Evidence.NAME_OR_NER, confidence=confidence)
         blocked_until = end

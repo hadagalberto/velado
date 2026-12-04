@@ -21,7 +21,11 @@ def test_spacy_adapter_uses_original_character_offsets_and_ignores_other_labels(
             ]
         )
 
-    [finding] = detect(original, ner=SpacyNER(model, confidence=0.78))
+    # The field label alone now yields a rule match at 0.8 for an unlisted
+    # capitalised token. A more confident model result replaces it.
+    [rule] = detect(original, entities=[Entity.NAME])
+    assert (rule.value, rule.confidence, rule.detector_id) == ("Zorbélia", 0.8, "name")
+    [finding] = detect(original, ner=SpacyNER(model, confidence=0.9))
     assert (finding.start, finding.end, finding.entity, finding.value) == (
         9,
         17,
@@ -30,7 +34,7 @@ def test_spacy_adapter_uses_original_character_offsets_and_ignores_other_labels(
     )
     assert (finding.normalized, finding.confidence, finding.detector_id) == (
         "Zorbélia",
-        0.78,
+        0.9,
         "ner.spacy",
     )
     [location] = detect(

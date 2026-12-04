@@ -35,7 +35,8 @@ que inclui achados de confiança baixa.
 A tabela apresenta a medição atual, com quatro casas decimais como na CLI.
 Na linha de base, a precisão mínima é de 14/16 para CPF, 13/15 para CNH e
 CEP, 12/14 para PIS e RENAVAM e 1 para as demais entidades. A revocação
-mínima é de 26/27 para nomes e 1 para todas as demais.
+mínima é 1 para todas as entidades. A revisão de 2026-12 elevou a
+revocação mínima de nomes de 26/27 para 1.
 
 | Entidade | Precisão | Revocação | F1 | VP | FP | FN |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -55,7 +56,7 @@ mínima é de 26/27 para nomes e 1 para todas as demais.
 | `ipv6` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
 | `plate` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
 | `boleto` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
-| `name` | 1.0000 | 0.9630 | 0.9811 | 26 | 0 | 1 |
+| `name` | 1.0000 | 1.0000 | 1.0000 | 27 | 0 | 0 |
 | `address` | 1.0000 | 1.0000 | 1.0000 | 13 | 0 | 0 |
 | `birth_date` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
 | `age` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
@@ -63,9 +64,9 @@ mínima é de 26/27 para nomes e 1 para todas as demais.
 | `bank_agency` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
 | `bank_account` | 1.0000 | 1.0000 | 1.0000 | 12 | 0 | 0 |
 
-Os 64 textos somam 298 verdadeiros positivos, 10 falsos positivos e um
-falso negativo. A lista de termos ambíguos suprimiu `Leão` em um contexto
-de pessoa. Os falsos positivos incluem números administrativos e um IPv4
+Os 64 textos somam 299 verdadeiros positivos, 10 falsos positivos e nenhum
+falso negativo. `Leão` com indicação de pessoa é reconhecido como nome,
+porque consta do ranking de sobrenomes. Os falsos positivos incluem números administrativos e um IPv4
 inválido com forma de CEP. Nenhum dado de produção foi usado para estimar
 a cobertura dos detectores.
 
