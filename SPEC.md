@@ -42,6 +42,16 @@ Entity filtering occurs before resolution so a caller can request CEP alone.
 The packaged gazetteer takes a fixed slice of IBGE's national Censo 2022
 rankings to keep install size small. Detection uses the packaged file offline.
 
+Review 2026-12 decisions for detection (see `docs/REVIEW-2026-12.md`): a
+recognised name keeps following capitalised tokens outside the gazetteer,
+except field labels, field words and acronyms after a mixed-case name,
+because truncation sent rare surnames to the model in clear. With a person
+cue, an IBGE surname may start a name, and after a field label or title an
+unlisted capitalised token may too if the span also contains an IBGE token.
+No official CNH check-digit rule is published and the public variants
+disagree when the first remainder is 10, so detection accepts either
+variant there and surrogates avoid those bases.
+
 ## Pseudonymisation
 
 Strategies, chosen per entity type:
@@ -76,6 +86,19 @@ and phone spellings up to the published alias width and restores an abbreviated
 name to its original first name. Escaped spellings of the alias itself are
 outside the matching grammar so streaming can preserve existing JSON escapes
 within the same lookahead bound.
+
+Review 2026-12 decisions (see `docs/REVIEW-2026-12.md`):
+- Automatic JSON mode also restores aliases outside JSON strings, without
+  escaping, because model prose such as `[1] ...` resembles JSON and was left
+  unrestored. Explicit `json_strings=True` still restores strings only.
+- Literal and token aliases match after case folding, removing diacritics of
+  precomposed letters and reading any whitespace as one space, because IBGE
+  surrogate names are ASCII and models restore Portuguese accents. The
+  mapping is one unit per case-folded unit, so the lookahead bound is kept.
+  Collision checks use the same folding.
+- New vault files are created with mode 0600 and new CLI vault directories
+  with 0700 on POSIX, because SQLite's default 0644 exposed the ciphertext
+  to other local users.
 
 ## Integrations (optional extras)
 

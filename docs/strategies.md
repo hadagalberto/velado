@@ -31,7 +31,10 @@ para cada ocorrência na outra. Sem evidência suficiente, usa o conjunto geral
 de prenomes. Endereços sintéticos têm logradouro e número. [IBGE — Nomes no Brasil](https://censo2022.ibge.gov.br/nomes/).
 
 Os aliases reversíveis são distintos dentro da sessão, inclusive os prenomes
-usados na restauração. A geração evita valores originais detectados no texto
+usados na restauração. A comparação ignora maiúsculas, acentos e espaços,
+como a restauração. Por isso, uma entrada posterior que contenha `José`
+falha com `CollisionError` se um substituto anterior da sessão tiver o
+prenome `Jose`. A geração evita valores originais detectados no texto
 e aliases que já apareçam no texto de entrada. Se um alias já emitido colidir
 com uma entrada posterior ou se faltarem valores distintos para a entidade,
 a operação falha com `CollisionError`. A sessão conserva as associações
