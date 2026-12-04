@@ -130,6 +130,8 @@ unproven.
 - Install from git/source documented. Nothing is published to PyPI.
 
 Milestone 5 ships the changelog and contribution guide in the source
-distribution alongside the user guides. The README installation tests use
-pip with the local Git checkout as the remote so CI can verify the documented
-commands independently of network availability and changes on the default branch.
+distribution alongside the user guides. The README installation tests point
+the documented Git URL at a local, one-commit clone of the current checkout so
+CI can verify the commands independently of network availability and changes
+on the default branch. The tests use pip 26.2 or later to disable partial
+cloning for that shallow local remote, where filtered clones can hang.

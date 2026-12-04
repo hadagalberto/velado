@@ -32,6 +32,8 @@ dev = [
     "hatchling>=1.27",
     "hypothesis>=6.138",
     "mypy>=1.18",
+    # pip 26.2 added the partial-clone opt-out used by the offline Git install test.
+    "pip>=26.2",
     "pytest>=8.4",
     "pytest-cov>=7",
     "ruff>=0.13",

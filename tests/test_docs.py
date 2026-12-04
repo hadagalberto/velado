@@ -14,7 +14,25 @@ GIT_URL = "https://github.com/hadagalberto/velado.git"
 DOCUMENTS = sorted(ROOT.glob("README*.md")) + sorted((ROOT / "docs").rglob("*.md"))
 
 
-def _check_install(snippet: str, target: Path) -> None:
+@pytest.fixture(scope="session")
+def shallow_remote(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    remote = tmp_path_factory.mktemp("git") / "velado.git"
+    # A file URL makes Git honor --depth, reproducing the one-commit CI checkout.
+    # https://git-scm.com/docs/git-clone#Documentation/git-clone.txt---depthltdepthgt
+    subprocess.run(
+        ["git", "clone", "--bare", "--depth=1", ROOT.as_uri(), str(remote)],
+        env={**os.environ, "GIT_ALLOW_PROTOCOL": "file"},
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True,
+    )
+    assert (remote / "shallow").is_file()
+    return remote
+
+
+def _check_install(snippet: str, target: Path, remote: Path) -> None:
     command = shlex.split(snippet)
     # pip VCS Support specifies the direct URL syntax and supports both HTTPS
     # and file URLs: https://pip.pypa.io/en/stable/topics/vcs-support/#git
@@ -32,10 +50,13 @@ def _check_install(snippet: str, target: Path) -> None:
         PIP_DISABLE_PIP_VERSION_CHECK="1",
         PIP_NO_CACHE_DIR="1",
         PIP_NO_INDEX="1",
+        # A filtered clone can repeatedly fetch objects from a shallow local remote.
+        # https://pip.pypa.io/en/stable/topics/vcs-support/#git
+        PIP_NO_PARTIAL_CLONE_FOR_BROKEN_GIT_SERVER="1",
         PIP_TARGET=str(target),
         GIT_ALLOW_PROTOCOL="file",
         GIT_CONFIG_COUNT="1",
-        GIT_CONFIG_KEY_0=f"url.{ROOT.as_uri()}.insteadOf",
+        GIT_CONFIG_KEY_0=f"url.{remote.as_uri()}.insteadOf",
         GIT_CONFIG_VALUE_0=GIT_URL,
     )
     completed = subprocess.run(
@@ -67,10 +88,14 @@ def _check_install(snippet: str, target: Path) -> None:
     else:
         assert direct_url["url"] == GIT_URL
         assert direct_url["vcs_info"]["vcs"] == "git"
+        # Git records the single boundary commit created by --depth=1.
+        # https://git-scm.com/docs/shallow
+        commit = (remote / "shallow").read_text(encoding="ascii").strip()
+        assert direct_url["vcs_info"]["commit_id"] == commit
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: str(path.relative_to(ROOT)))
-def test_document_examples(document: Path, tmp_path: Path) -> None:
+def test_document_examples(document: Path, tmp_path: Path, shallow_remote: Path) -> None:
     contents = document.read_text(encoding="utf-8")
     blocks = list(
         re.finditer(
@@ -83,7 +108,7 @@ def test_document_examples(document: Path, tmp_path: Path) -> None:
     for index, block in enumerate(blocks):
         language = block["language"].strip()
         if language == "sh":
-            _check_install(block["snippet"], tmp_path / f"install-{index}")
+            _check_install(block["snippet"], tmp_path / f"install-{index}", shallow_remote)
         else:
             assert language == "python", f"Add a test runner for {language!r} examples"
             exec(compile(block["snippet"], str(document), "exec"), {})
