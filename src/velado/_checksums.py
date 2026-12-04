@@ -20,11 +20,12 @@ def _mod11_digit(remainder: int) -> int:
 
 # Tesouro Nacional, Protocolo de Arrecadação da GRU, section IV.
 # https://cdn.tesouro.gov.br/sistemas-internos/apex/producao/sistemas/thot/arquivos/publicacoes/31906_1049829/Protocolo_arrecadacao_GRU.pdf
+def cpf_digit(base: str) -> int:
+    return _mod11_digit(_weighted(base, range(len(base) + 1, 1, -1)) % 11)
+
+
 def cpf(value: str) -> bool:
-    return all(
-        int(value[end]) == _mod11_digit(_weighted(value[:end], range(end + 1, 1, -1)) % 11)
-        for end in (9, 10)
-    )
+    return all(int(value[end]) == cpf_digit(value[:end]) for end in (9, 10))
 
 
 # IN RFB 2.229/2024 Annex XV: ordinal values are ASCII minus 48 for both
@@ -39,14 +40,15 @@ def cnpj(value: str) -> bool:
 # The published resolution omits the weights and special case. Use the
 # descending/ascending implementation and its non-wrapping adjustment.
 # https://gist.github.com/felipecwb/f32f70bf05bdf1ec5663
-def cnh(value: str) -> bool:
-    base = value[:9]
+def cnh_digits(base: str) -> tuple[int, int]:
     first = _weighted(base, range(9, 0, -1)) % 11
     second = _weighted(base, range(1, 10)) % 11
     adjustment = 2 if first == 10 else 0
-    return int(value[9]) == first % 10 and int(value[10]) == (
-        0 if second == 10 else second - adjustment
-    )
+    return first % 10, 0 if second == 10 else second - adjustment
+
+
+def cnh(value: str) -> bool:
+    return (int(value[9]), int(value[10])) == cnh_digits(value[:9])
 
 
 # DENATRAN Portaria 27/2013 art. 1 §1: módulo 11, peso 9, for RENAVAM.
@@ -64,23 +66,33 @@ def pis_renavam(value: str) -> bool:
 # https://www.tse.jus.br/legislacao/codigo-eleitoral/normas-editadas-pelo-tse/resolucao-no-23-659-de-26-de-outubro-de-2021
 # IMPA/OBMEP gives the weights and the zero-residue rule in SP and MG.
 # https://clubes.obmep.org.br/blog/a-matematica-nos-documentos-titulo-de-eleitor/
-def titulo(value: str) -> bool:
-    special_uf = value[8:10] in {"01", "02"}
-    first = _weighted(value[:8], range(2, 10)) % 11
+def titulo_digits(base: str) -> str:
+    uf = base[8:10]
+    special_uf = uf in {"01", "02"}
+    first = _weighted(base[:8], range(2, 10)) % 11
     first_digit = 1 if special_uf and first == 0 else first % 10
-    second = _weighted(value[8:11], (7, 8, 9)) % 11
+    second = _weighted(f"{uf}{first_digit}", (7, 8, 9)) % 11
     second_digit = 1 if special_uf and second == 0 else second % 10
-    return value[-2:] == f"{first_digit}{second_digit}"
+    return f"{first_digit}{second_digit}"
+
+
+def titulo(value: str) -> bool:
+    return value[-2:] == titulo_digits(value[:10])
 
 
 # ANS SIB, Algoritmos do Aplicativo de Carga §4 (CNS), and FAQ CNS §§12 to 14.
 # https://www.gov.br/ans/pt-br/centrais-de-conteudo/manuais-do-portal-operadoras/sib-manual-de-instalacao-historico-de-versao-e-outros-arquivos/manual/algoritmos-do-aplicativo-de-carga
 # https://www.gov.br/ans/pt-br/centrais-de-conteudo/faq-cns-pdf
+def cns_suffix(base: str) -> str:
+    digit = -_weighted(base, range(15, 15 - len(base), -1)) % 11
+    if len(base) == 14:
+        return str(digit)
+    return "0018" if digit == 10 else f"000{digit}"
+
+
 def cns(value: str) -> bool:
-    if value[0] in "789":
-        return _weighted(value, range(15, 0, -1)) % 11 == 0
-    digit = -_weighted(value[:11], range(15, 4, -1)) % 11
-    return value[11:] == ("0018" if digit == 10 else f"000{digit}")
+    end = 14 if value[0] in "789" else 11
+    return value[end:] == cns_suffix(value[:end])
 
 
 # Luhn / ISO/IEC 7812-1 for PANs, also the FEBRABAN módulo 10 DAC.
@@ -122,6 +134,20 @@ def boleto(value: str) -> bool:
         return _cobranca(value)
     check_digit = _mod10_digit if value[2] in "67" else _cyclic_mod11_digit
     return _arrecadacao(value, check_digit)
+
+
+def boleto_from_barcode(barcode: str, *, collection: bool) -> str:
+    """Encode the fields and check digits from a 44-character barcode template."""
+    if collection:
+        check_digit = _mod10_digit if barcode[2] in "67" else _cyclic_mod11_digit
+        barcode = barcode[:3] + str(check_digit(barcode[:3] + barcode[4:])) + barcode[4:]
+        fields = (barcode[index : index + 11] for index in range(0, 44, 11))
+        return "".join(field + str(check_digit(field)) for field in fields)
+    general = _cyclic_mod11_digit(barcode[:4] + barcode[5:]) or 1
+    blocks = (barcode[:4] + barcode[19:24], barcode[24:34], barcode[34:])
+    return (
+        "".join(block + str(_mod10_digit(block)) for block in blocks) + str(general) + barcode[5:19]
+    )
 
 
 CHECKSUMS = {

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "velado"
 version = "0.1.0"
-description = "Detection of Brazilian personal data in text"
+description = "Detection and pseudonymisation of Brazilian personal data in text"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT AND LicenseRef-IBGE-Open-Data"

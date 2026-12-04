@@ -51,11 +51,31 @@ Strategies, chosen per entity type:
 - `hash`: keyed HMAC-SHA-256 (truncated, documented), for analytics.
 - `redact`: `[CPF]`, irreversible.
 
+Milestone 3 defaults to tokens and keeps exact original spellings for reversible
+strategies, so a round trip can recover source formatting. Masks, hashes and
+redactions create no restore mapping. HMAC-SHA-256 uses the session key, an
+entity-specific input and a 128-bit output. Surrogates may use canonical display
+formats and keep detectable shape without preserving every field in a structured
+address. Name categories come from aggregate IBGE rankings with a 10:1 evidence
+threshold so uncertain cases can use the general name pool. A collision with an
+existing alias or exhaustion of the substitute domain fails the operation to
+preserve mappings already used by callers.
+
 ## Vault and restoration
 
 - A session vault maps pseudonym → original. In-memory by default; optional encrypted file vault (AES-256-GCM via `cryptography`, key from env or KMS callback), with TTL and explicit `destroy()`.
 - `restore(text)` replaces pseudonyms in model output. Must handle the model rewriting the pseudonym: case changes, punctuation changes in surrogate CPFs/phones, first-name-only references to a full surrogate name, and tokens inside JSON strings.
 - Streaming restorer: feed chunks (as they arrive from an LLM stream), emit restored text as early as possible, never emit a partial pseudonym, never hold more than the longest pseudonym of buffered text. Property test: any chunking of the same stream yields identical output.
+
+Milestone 3 stores file sessions as an AES-256-GCM payload in SQLite to serialize
+concurrent writes and commit the session atomically. A fixed TTL does not renew
+on access. Destruction clears the active payload and retains a tombstone so
+other handles can detect it. The API restores literal aliases within JSON strings
+and escapes the resulting values. Bounded streaming recognizes alternate CPF
+and phone spellings up to the published alias width and restores an abbreviated
+name to its original first name. Escaped spellings of the alias itself are
+outside the matching grammar so streaming can preserve existing JSON escapes
+within the same lookahead bound.
 
 ## Integrations (optional extras)
 
@@ -70,6 +90,11 @@ Strategies, chosen per entity type:
 - `velado pseudonymize <file|-> --session <id> [--strategy ...]` and `velado restore`.
 - `velado eval` — run the bundled evaluation corpus and print precision/recall/F1 per entity.
 - JSONL batch mode for large files; exit codes documented.
+
+Milestone 3 adds the pseudonymize and restore commands over an encrypted session
+selected by ID. JSONL processes one object per line with a string `text` field so
+batch callers can retain their own metadata and consume completed records
+incrementally. Earlier records remain committed when a later record fails.
 
 ## Evaluation
 

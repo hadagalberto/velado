@@ -103,3 +103,60 @@ def test_table_does_not_emit_terminal_or_bidi_controls(
     assert capsys.readouterr().out.splitlines()[1] == (
         '4  20  cpf  1.00  "123.\\u202e456.\\ufeff789-09"'
     )
+
+
+def test_cli_session_and_jsonl_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VELADO_VAULT_KEY", bytes(range(32)).hex())
+    input_path = tmp_path / "input.jsonl"
+    input_path.write_bytes(
+        b'{"text":"CPF 123.456.789-09", "id": 1}\r\n{"text":"Idade: 42", "id": 2}\n'
+    )
+    args = ["--session", "batch-1", "--vault-dir", str(tmp_path), "--jsonl"]
+    assert main(["pseudonymize", str(input_path), *args, "--strategy", "age=mask"]) == 0
+    result = capsys.readouterr()
+    assert [json.loads(line) for line in result.out.splitlines()] == [
+        {"text": "CPF <<CPF_1>>", "id": 1},
+        {"text": "Idade: **", "id": 2},
+    ]
+    assert not result.err
+    input_path.write_bytes(result.out.lower().encode())
+    assert main(["restore", str(input_path), *args]) == 0
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [
+        {"text": "cpf 123.456.789-09", "id": 1},
+        {"text": "idade: **", "id": 2},
+    ]
+
+
+def test_cli_malformed_batch_record_and_path_traversal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VELADO_VAULT_KEY", bytes(range(32)).hex())
+    path = tmp_path / "input"
+    path.write_bytes(b'{"text":"Idade: 42"}\n{"text":42,"private":"synthetic-fixture"}\n')
+    args = ["--session", "test", "--vault-dir", str(tmp_path), "--jsonl"]
+    assert main(["pseudonymize", str(path), *args]) == 1
+    output = capsys.readouterr()
+    assert json.loads(output.out) == {"text": "Idade: <<IDADE_1>>"}
+    assert "line 2" in output.err and "synthetic-fixture" not in output.err
+    with pytest.raises(SystemExit) as error:
+        main(["pseudonymize", str(path), "--vault-dir", str(tmp_path), "--session", "../escape"])
+    assert error.value.code == 2
+
+
+def test_cli_plain_stdin_is_utf8_and_preserves_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VELADO_VAULT_KEY", bytes(range(32)).hex())
+    options = ["--session", "plain", "--vault-dir", str(tmp_path)]
+    original = "Exemplo ☕\r\nCPF 123.456.789-09"
+    expected = "Exemplo ☕\r\nCPF <<CPF_1>>"
+    with TextIOWrapper(BytesIO(original.encode()), encoding="utf-8") as stdin:
+        monkeypatch.setattr(sys, "stdin", stdin)
+        assert main(["pseudonymize", "-", *options, "--strategy", "token"]) == 0
+    assert capsys.readouterr().out.encode() == expected.encode()
+    with TextIOWrapper(BytesIO(expected.encode()), encoding="utf-8") as stdin:
+        monkeypatch.setattr(sys, "stdin", stdin)
+        assert main(["restore", "-", *options, "--plain"]) == 0
+    assert capsys.readouterr().out.encode() == original.encode()

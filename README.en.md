@@ -1,6 +1,6 @@
 # velado
 
-Python library for detecting Brazilian personal data in text. To install from a checkout,
+Python library for detecting and pseudonymising Brazilian personal data in text. To install from a checkout,
 use Python 3.11 or newer and run `python -m pip install .` from the repository root.
 
 ```python
@@ -14,5 +14,19 @@ assert finding.normalized == "Sample@example.com"
 See the [detector formats, confidence levels and limitations](docs/detectors.md).
 Run `velado scan - --format json` to scan UTF-8 text from standard input, or replace `-`
 with a filename to scan a file.
+
+Keep a session vault to restore pseudonyms in the model's response.
+
+```python
+from velado import SessionVault, pseudonymize, restore
+
+vault = SessionVault()
+assert pseudonymize("CPF 123.456.789-09", vault) == "CPF <<CPF_1>>"
+assert restore("Document: <<cpf_1>>.", vault) == "Document: 123.456.789-09."
+vault.destroy()
+```
+
+See the [strategies, encrypted vault, and CLI usage](docs/strategies.md) and
+[streaming restoration](docs/streaming.md).
 
 [Leia em português](README.md).
