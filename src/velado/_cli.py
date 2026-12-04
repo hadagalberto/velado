@@ -13,6 +13,7 @@ from ._pseudonym import Strategy, pseudonymize
 from ._restore import restore
 from ._types import Entity
 from ._vault import EncryptedFileVault, VaultError
+from .evaluation import ADVERSARIAL, THRESHOLDS, evaluate, generate_corpus
 
 
 def _scan(args: argparse.Namespace) -> int:
@@ -36,6 +37,25 @@ def _scan(args: argparse.Namespace) -> int:
                 f"{finding.confidence:.2f}  {display}"
             )
     return 0
+
+
+def _eval(*, check: bool) -> int:
+    scores = evaluate((*generate_corpus(), *ADVERSARIAL))
+    print("ENTITY  PRECISION  RECALL  F1  TP  FP  FN")
+    failed = False
+    for entity, score in scores.items():
+        print(
+            f"{entity:16} {score.precision:9.4f} {score.recall:7.4f} {score.f1:7.4f}"
+            f" {score.tp:3} {score.fp:3} {score.fn:3}"
+        )
+        precision, recall = THRESHOLDS[entity]
+        if check and (score.precision < precision or score.recall < recall):
+            print(
+                f"velado: {entity} below baseline (P >= {precision:.4f}, R >= {recall:.4f})",
+                file=sys.stderr,
+            )
+            failed = True
+    return int(failed)
 
 
 def _session(value: str) -> str:
@@ -122,6 +142,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan.add_argument("--format", choices=("table", "json"), default="table")
     scan.add_argument("--entity", choices=tuple(entity.value for entity in Entity), action="append")
     scan.add_argument("--no-invalid", action="store_true", help="omit failed checksum matches")
+    evaluation = commands.add_parser("eval", help="score the bundled synthetic corpus")
+    evaluation.add_argument("--check", action="store_true", help="fail below the measured baseline")
     replace = commands.add_parser("pseudonymize", help="replace personal data and save the session")
     recover = commands.add_parser("restore", help="restore pseudonyms from a saved session")
     for command in (replace, recover):
@@ -137,4 +159,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     modes.add_argument("--json-strings", dest="json_strings", action="store_true", default=None)
     modes.add_argument("--plain", dest="json_strings", action="store_false")
     args = parser.parse_args(argv)
+    if args.command == "eval":
+        return _eval(check=args.check)
     return _scan(args) if args.command == "scan" else _transform(args)

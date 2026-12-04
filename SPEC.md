@@ -82,6 +82,14 @@ within the same lookahead bound.
 - `velado.integrations.openai` and `velado.integrations.anthropic`: wrap the official Python SDK clients so `messages.create` / `chat.completions.create` (sync, async, streaming, tool calls and tool results) are pseudonymised on the way out and restored on the way back. Tests use the SDKs with an `httpx.MockTransport` (no network, no keys).
 - Plain function API for everything else.
 
+Milestone 4 provides adapters around caller-owned SDK clients and a
+caller-selected vault. The adapters target the httpx-based OpenAI 2.x and
+Anthropic 0.x SDKs for MockTransport compatibility. Text deltas use the
+core streaming restorer with independent state per choice or block.
+JSON tool arguments are decoded at the end of the choice or block and
+limited to 1,048,576 characters per call. This allows correct escaping
+when originals contain quotation marks and keeps object keys intact.
+
 ## CLI
 
 - Milestone 2 implements `velado scan <file|->` for UTF-8 input, with a table
@@ -101,6 +109,14 @@ incrementally. Earlier records remain committed when a later record fails.
 - A synthetic labelled corpus generator (realistic support tickets, contracts, clinical notes, WhatsApp-style messages, in Portuguese) using only synthetic values, plus a separate hand-written adversarial set (noise, line breaks, near-miss numbers that fail check digits, names that are also common words: “Rosa”, “Luz”, “Leão”, cities like “São Paulo” vs person “Paulo”).
 - CI gate on per-entity precision and recall thresholds, reported in `docs/evaluation.md`. Thresholds are set from a measured baseline and may only go up.
 - ReDoS safety: every pattern tested against adversarial long inputs with a step/time bound; linear-time scanning (benchmark opt-in).
+
+Milestone 4 measures exact entity and original-span precision and recall on
+the fixed seed corpus plus a separate adversarial set. The CI gate uses
+unrounded thresholds set from measured counts and reports F1 alongside them.
+Regex tests isolate bounded hostile inputs in processes with a liveness
+deadline. The opt-in throughput test samples scaling on a fixed detection
+workload. Global linear complexity and production-data accuracy remain
+unproven.
 
 ## LGPD notes
 

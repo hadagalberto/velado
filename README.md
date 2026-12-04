@@ -31,4 +31,8 @@ vault.destroy()
 Veja as [estratégias, o cofre criptografado e o uso da CLI](docs/strategies.md) e a
 [restauração em streaming](docs/streaming.md).
 
+Os [adaptadores de SDK](docs/integrations.md) integram o cofre ao OpenAI Chat
+Completions e ao Anthropic Messages. Veja também o [corpus e as métricas
+de avaliação](docs/evaluation.md).
+
 [Read the English README](README.en.md).

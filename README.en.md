@@ -29,4 +29,8 @@ vault.destroy()
 See the [strategies, encrypted vault, and CLI usage](docs/strategies.md) and
 [streaming restoration](docs/streaming.md).
 
+The [SDK adapters](docs/integrations.md) connect the vault to OpenAI Chat
+Completions and Anthropic Messages. See the [evaluation corpus and
+metrics](docs/evaluation.md) for detector coverage.
+
 [Leia em português](README.md).

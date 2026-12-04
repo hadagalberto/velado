@@ -23,8 +23,8 @@ velado = "velado._cli:main"
 
 [project.optional-dependencies]
 crypto = ["cryptography>=44"]
-openai = ["openai>=1"]
-anthropic = ["anthropic>=0.40"]
+openai = ["openai>=2,<3", "pydantic>=2,<3"]
+anthropic = ["anthropic>=0.75,<1", "pydantic>=2,<3"]
 spacy = ["spacy>=3.8"]
 dev = [
     "build>=1.2",
@@ -53,6 +53,8 @@ select = ["E", "F", "I", "B", "UP", "RUF"]
 # Unicode confusables are intentional inputs in the normalization vectors.
 "tests/test_detection.py" = ["RUF001"]
 "tests/test_contextual.py" = ["RUF001"]
+"tests/test_evaluation.py" = ["RUF001"]
+"src/velado/evaluation.py" = ["RUF001"]
 
 [tool.mypy]
 strict = true
