@@ -22,9 +22,9 @@ classifiers = [
 velado = "velado._cli:main"
 
 [project.optional-dependencies]
-crypto = ["cryptography>=44"]
-openai = ["openai>=2,<3", "pydantic>=2,<3"]
-anthropic = ["anthropic>=0.75,<1", "pydantic>=2,<3"]
+crypto = ["cryptography>=50"]
+openai = ["openai>=2,<3", "pydantic>=2.4,<3"]
+anthropic = ["anthropic>=0.75,<1", "pydantic>=2.4,<3"]
 spacy = ["spacy>=3.8"]
 dev = [
     "build>=1.2",
