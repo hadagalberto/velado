@@ -20,3 +20,6 @@
   com acentos e quebras de linha, nomes com sobrenomes fora do vocabulário,
   CNH com as duas variantes públicas do segundo dígito e cofres criados com
   permissão restrita em POSIX.
+- Versões mínimas dos extras sem alertas de segurança conhecidos:
+  `cryptography>=50` (OpenSSL embutido nas wheels) e `pydantic>=2.4`
+  (CVE-2024-3772), com teste que impede regressão.
