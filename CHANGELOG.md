@@ -22,6 +22,7 @@ Auditoria de 2026-12-24 ([relatório](docs/AUDIT-2026-12-24.md)).
 - Tokens com sublinhado escapado em Markdown (`<<CPF\_1>>`) e substitutos entre
   sublinhados são restaurados.
 - O modo JSON automático mantém os acentos em vez de escrever `\u00e3`.
+- O erro de argumentos JSON inválidos não carrega mais o documento original.
 - O `repr` do estado interno do cofre omite a chave e os valores originais.
 - O streaming da OpenAI aceita os eventos do filtro de conteúdo do Azure.
 

@@ -58,7 +58,7 @@ Audit 2026-12-24 decisions for detection (see `docs/AUDIT-2026-12-24.md`):
   needs a label, a conventional mask or valid check digits, since identifiers
   such as `IMG_20231224` are common.
 - A slash separates alternatives, except between a number and a digit where
-  only a mask, a mobile number or valid CPF or CNPJ digits decide.
+  only a mask, a mobile number or valid CPF, CNPJ or card digits decide.
 - An unlabelled plate or alphanumeric CNPJ that reads as ordinary words and a
   number is dropped, because "dez 2023" was replaced in normal prose. Real
   plates with those letters need a label.

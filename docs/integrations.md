@@ -169,7 +169,8 @@ acentos para pessoa (`nome`, `cliente`, `paciente`, `nome_mae`), CPF, CNPJ, CNH,
 PIS, RENAVAM, CNS, RG, CEP, placa, telefone, idade, nascimento, endereço,
 agência e conta. Itens de uma lista herdam o campo. O rótulo não dispensa as
 regras do detector: `{"nome": "Zorbélia"}` continua sem detecção porque o nome
-não está no vocabulário. Chaves e números que parecem dados pessoais causam
+não está no vocabulário. Um campo como `idade_minima` também recebe o rótulo
+`idade`. Chaves e números que parecem dados pessoais causam
 `ValueError`, assim como valores fora dos tipos JSON.
 
 ## Limites

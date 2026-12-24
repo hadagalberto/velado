@@ -46,7 +46,7 @@ caracteres ASCII de largura inteira, reúne espaços consecutivos e elimina
 caracteres de formatação invisíveis e seletores de variação. O sublinhado separa
 palavras, como em `_123.456.789-09_` e `cpf_12345678909.pdf`. Um número ligado a
 uma palavra por sublinhado precisa de rótulo, máscara usual ou dígitos
-verificadores válidos. O rótulo pode vir colado ao número, como em
+verificadores válidos, e uma placa precisa de rótulo. O rótulo pode vir colado ao número, como em
 `CPF12345678909`. Em `entities`, um nome desconhecido causa `ValueError`. A função normalize
 expõe o texto de busca e o mapa de posições usado por detect.
 
