@@ -9,6 +9,7 @@ from ._candidates import Candidate, Evidence, select
 from ._checksums import CHECKSUMS
 from ._contextual import contextual
 from ._formats import (
+    DROP_SEPARATORS,
     GAP,
     boleto_shape,
     card_prefix,
@@ -17,14 +18,20 @@ from ._formats import (
     has_explicit_country,
     phone_value,
 )
-from ._normalization import normalize
+from ._names import names
+from ._normalization import NormalizedText, normalize
 from ._types import Entity, Finding
 from .ner import NERDetector
 
 _DIGIT_GROUP = re.compile(r"[0-9]+")
 _WORD = re.compile(r"\w")
 _GAP = re.compile(GAP)
-_TIGHT_GAP = frozenset("./-")
+_DASHES = frozenset("\u2013\u2014\u2015")
+# A slash also separates alternatives, as in "123.456.789-09/12.345.678/0001-95".
+_TIGHT_GAP = frozenset(".-")
+# Check digits outweigh the slash of a process or invoice number for these.
+_SLASH_CHECKED = frozenset({Entity.CPF, Entity.CNPJ, Entity.CREDIT_CARD})
+_FRACTION = re.compile(r"[0-9]/#|#/[0-9]")
 _DATE_LIKE = re.compile(r"[0-9]{2}([./-])[0-9]{2}\1[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _LABELS = {
     Entity.CPF: "cpf",
@@ -40,12 +47,8 @@ _LABELS = {
     Entity.PLATE: "placa",
     Entity.BOLETO: r"boleto|conv[eê]nio|linha digit[aá]vel",
 }
-_LABEL = re.compile(
-    r"(?<!\w)(?:"
-    + "|".join(f"(?P<{entity.value}>{pattern})" for entity, pattern in _LABELS.items())
-    + r")(?: ?[:=#-] ?| )$",
-    re.IGNORECASE,
-)
+_LABEL_NAMES = "|".join(f"(?P<{entity.value}>{pattern})" for entity, pattern in _LABELS.items())
+_LABEL = re.compile(rf"(?<!\w)(?:{_LABEL_NAMES})(?: ?[:=#-] ?| |\0+)?$", re.IGNORECASE)
 _MASKS = {
     Entity.CPF: re.compile(r"[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}"),
     Entity.CNPJ: re.compile(
@@ -76,6 +79,44 @@ _NUMERIC_LENGTHS = {
 }
 
 
+# Words that precede a year, a law or a quantity in ordinary text. Followed by
+# four digits they have the old plate shape LLLNNNN: "dez 2023", "Lei 8080".
+_MONTHS = frozenset("jan fev mar abr mai jun jul ago set out nov dez".split())
+_PROSE_TRIGRAMS = frozenset(
+    """
+    ano art ate com cep das dia dos ela ele fim iso lei mes nas nbr rfc nos num ona oab per por pos
+    pre pro qtd que ref reg res rua sao sem ser seu sob sua tem ter tel uma vez via voo
+    """.split()
+)
+_YEAR = re.compile(r"(?:19|20)[0-9]{2}")
+_CNPJ_GROUPS = (2, 3, 3, 4, 2)
+
+
+def _prose_plate(display: str) -> bool:
+    """Tell whether an unlabelled plate shape reads as ordinary words and a number."""
+    value = display.translate(DROP_SEPARATORS)
+    letters, digits = value[:3], value[3:]
+    if not display.startswith((letters, " ".join(letters))):
+        return True  # The letters come from two words: "o de 2023".
+    if not digits.isdecimal():
+        return False
+    key = letters.casefold()
+    if key in _MONTHS and _YEAR.fullmatch(digits):
+        return True
+    return key in _PROSE_TRIGRAMS and display.count(" ") == 1
+
+
+def _prose_cnpj(display: str, valid: bool) -> bool:
+    """Tell whether an unlabelled alphanumeric CNPJ was assembled from separate words."""
+    groups = tuple(map(len, re.split(r"[ ./-]+", display)))
+    if len(groups) == 1 or groups == _CNPJ_GROUPS or set(groups) == {1}:
+        return False
+    if _MASKS[Entity.CNPJ].fullmatch(display.replace(" ", "")):
+        return False
+    base = display.translate(DROP_SEPARATORS)[:12]
+    return not valid or base.isalpha()
+
+
 def _label_before(text: str, start: int) -> Entity | None:
     label = _LABEL.search(text, max(start - 40, 0), start)
     if label and label.lastgroup:
@@ -93,7 +134,7 @@ def _numeric_windows(text: str, lengths: set[int]) -> Iterator[tuple[int, int, s
     ]
     for index, first in enumerate(groups):
         start = first.start()
-        if start and _WORD.match(text, start - 1):
+        if start and _WORD.match(text, start - 1) and _label_before(text, start) is None:
             continue
         if (
             index
@@ -141,7 +182,13 @@ def _numeric_value(entity: Entity, digits: str, label: Entity | None, display: s
         return None
     elif entity is Entity.BOLETO and not boleto_shape(digits):
         return None
-    return phone_value(digits) if entity is Entity.PHONE else digits
+    elif entity is Entity.PHONE:
+        # The national trunk prefix makes 11 or 12 digits. Eleven unlabelled digits
+        # starting with zero are more often another identifier.
+        if digits[0] == "0" and (len(digits) == 12 or label is entity):
+            digits = digits[1:]
+        return phone_value(digits)
+    return digits
 
 
 def _evidence(entity: Entity, label: Entity | None, display: str, whole_run: bool) -> Evidence:
@@ -166,19 +213,72 @@ def _candidate(start: int, end: int, entity: Entity, value: str, evidence: Evide
     return Candidate(start, end, entity, value, evidence, quality)
 
 
-def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
-    for start, end, entity, value in formatted_candidates(text, entities):
+def _joined(text: str, start: int, end: int) -> bool:
+    """Tell whether underscores join the value to a word, as in "IMG_20231224".
+
+    Underscores with a word on neither outer side are emphasis: "_01310-100_".
+    """
+    while start and text[start - 1] == "\0":
+        start -= 1
+        if start and _WORD.match(text, start - 1):
+            return True
+    while end < len(text) and text[end] == "\0":
+        end += 1
+        if _WORD.match(text, end):
+            return True
+    return False
+
+
+def _candidates(original: str, text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
+    """Yield the matches that have enough evidence for their surroundings."""
+    for candidate in _shapes(original, text, entities):
+        entity, evidence = candidate.entity, candidate.evidence
+        if evidence < Evidence.LABELLED_CEP and evidence is not Evidence.CONVENTIONAL_MASK:
+            start, end = candidate.start, candidate.end
+            if evidence is not Evidence.DISTINCT_FORMAT and _FRACTION.search(
+                text[max(0, start - 2) : start] + "#" + text[end : end + 2]
+            ):
+                valid = entity in _SLASH_CHECKED and candidate.quality == 2
+                # "+55", the area code and nine digits.
+                mobile = entity is Entity.PHONE and len(candidate.normalized or "") == 14
+                if not valid and not mobile:
+                    continue
+            distinct = evidence is Evidence.DISTINCT_FORMAT and entity is not Entity.PLATE
+            if candidate.quality < 2 and not distinct and _joined(text, start, end):
+                continue
+        yield candidate
+
+
+def _shapes(original: str, text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
+    formatted = chain(
+        formatted_candidates(original, entities & {Entity.EMAIL}),
+        formatted_candidates(text, entities - {Entity.EMAIL}),
+    )
+    for start, end, entity, value in formatted:
         evidence = Evidence.DISTINCT_FORMAT
         if _label_before(text, start) is entity:
             evidence = Evidence.LABELLED_IDENTIFIER
-        elif entity is Entity.PLATE and text.count(" ", start, end) > 1:
-            evidence = Evidence.PARTIAL_NUMBER
+        elif entity is Entity.PLATE:
+            # "_ato2015-2018" is a folder in the address of every recent federal law.
+            lowercase_slug = text[max(0, start - 1) : start] == "\0" and text[start].islower()
+            if lowercase_slug or _prose_plate(text[start:end]):
+                continue
+            if text.count(" ", start, end) > 1:
+                evidence = Evidence.PARTIAL_NUMBER
         yield Candidate(start, end, entity, value, evidence)
 
     if Entity.CNPJ in entities:
         for start, end, value in cnpj_candidates(text):
-            evidence = _evidence(Entity.CNPJ, _label_before(text, start), text[start:end], False)
-            yield _candidate(start, end, Entity.CNPJ, value, evidence)
+            label = _label_before(text, start)
+            candidate = _candidate(
+                start,
+                end,
+                Entity.CNPJ,
+                value,
+                _evidence(Entity.CNPJ, label, text[start:end], False),
+            )
+            if label is Entity.CNPJ or not _prose_cnpj(text[start:end], candidate.quality > 0):
+                yield candidate
 
     by_length: dict[int, list[Entity]] = {}
     for entity, lengths in _NUMERIC_LENGTHS.items():
@@ -229,6 +329,14 @@ def _ner_candidates(text: str, enabled: frozenset[Entity], ner: NERDetector) -> 
         )
 
 
+def _break_dashes(text: str, search: NormalizedText, words: str) -> str:
+    """Restore en and em dashes as punctuation, so they do not hyphenate names."""
+    return "".join(
+        "," if char == "-" and text[span.start] in _DASHES else char
+        for char, span in zip(words, search.offsets, strict=True)
+    )
+
+
 def detect(
     text: str,
     *,
@@ -246,13 +354,22 @@ def detect(
     """
     if not 0 <= invalid_confidence < 1:
         raise ValueError("invalid_confidence must be in [0, 1)")
-    enabled = frozenset(Entity if entities is None else entities)
+    # Converting rejects an unknown name, which would otherwise match nothing.
+    enabled = frozenset(Entity if entities is None else map(Entity, entities))
     if not enabled or not text:
         return []
     search = normalize(text)
+    # Regular expressions treat an underscore as a letter, which would hide values
+    # in _emphasis_ and in file_names. Only e-mail addresses contain underscores.
+    words = search.text.replace("_", "\0")
 
     def candidates() -> Iterator[Candidate]:
-        for candidate in chain(_candidates(search.text, enabled), contextual(search.text, enabled)):
+        found = chain(
+            _candidates(search.text, words, enabled),
+            contextual(words, enabled - {Entity.NAME}),
+            names(_break_dashes(text, search, words)) if Entity.NAME in enabled else (),
+        )
+        for candidate in found:
             span = search.original_span(candidate.start, candidate.end)
             yield replace(candidate, start=span.start, end=span.end)
         if ner is not None:

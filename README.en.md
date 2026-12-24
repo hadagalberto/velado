@@ -53,6 +53,9 @@ assert answer == "Document: 123.456.789-09."
 vault.destroy()
 ```
 
+For JSON records, `pseudonymize_data` reads field names as context and `restore_data`
+reverses it. See [structured data](docs/integrations.md#dados-estruturados).
+
 ## Documentation
 
 The detailed guides are in Brazilian Portuguese.

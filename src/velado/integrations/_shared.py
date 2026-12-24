@@ -8,13 +8,12 @@ from collections.abc import (
     Iterator,
     Mapping,
 )
-from math import isfinite
 from types import TracebackType
 from typing import Any, Generic, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-from velado import Vault, detect, pseudonymize, restore
+from velado import Vault, pseudonymize, pseudonymize_data, restore_data
 
 T = TypeVar("T")
 T_co = TypeVar("T_co", covariant=True)
@@ -33,36 +32,7 @@ def check_extra_body(options: Mapping[str, Any], *fields: str) -> None:
         raise ValueError("extra_body cannot override protected request fields")
 
 
-def _map_values(value: Any, transform: Callable[[str], str], *, outbound: bool) -> Any:
-    if isinstance(value, str):
-        return transform(value)
-    if isinstance(value, Mapping):
-        mapped = {}
-        for key, item in value.items():
-            if outbound and not isinstance(key, str):
-                raise ValueError("JSON object keys must be strings")
-            if outbound and detect(key):
-                raise ValueError("potential personal data in a JSON object key")
-            mapped[key] = _map_values(item, transform, outbound=outbound)
-        return mapped
-    if isinstance(value, (tuple, list)):
-        return [_map_values(item, transform, outbound=outbound) for item in value]
-    if outbound:
-        if value is None or type(value) is bool:
-            return value
-        if type(value) not in (int, float) or (type(value) is float and not isfinite(value)):
-            raise ValueError("expected a JSON value in the tool payload")
-        if detect(str(value)):
-            raise ValueError("potential personal data in a numeric JSON value; pass it as a string")
-    return value
-
-
-def protect_values(value: Any, vault: Vault) -> Any:
-    return _map_values(value, lambda text: pseudonymize(text, vault), outbound=True)
-
-
-def restore_values(value: Any, vault: Vault) -> Any:
-    return _map_values(value, lambda text: restore(text, vault, json_strings=False), outbound=False)
+_MALFORMED = object()
 
 
 def protect_json(text: str, vault: Vault, *, required: bool = False) -> str:
@@ -71,10 +41,13 @@ def protect_json(text: str, vault: Vault, *, required: bool = False) -> str:
     try:
         value = json.loads(text)
     except ValueError:
+        value = _MALFORMED
+    if value is _MALFORMED:
         if not required:
             return pseudonymize(text, vault)
-        raise ValueError("tool arguments must be valid JSON") from None
-    return json.dumps(protect_values(value, vault), allow_nan=False)
+        # Raised outside the handler: JSONDecodeError keeps the document in clear.
+        raise ValueError("tool arguments must be valid JSON")
+    return json.dumps(pseudonymize_data(value, vault), allow_nan=False)
 
 
 def restore_json(text: str, vault: Vault) -> str:
@@ -83,7 +56,7 @@ def restore_json(text: str, vault: Vault) -> str:
     except ValueError:
         # The SDK exposes malformed model output for the caller to handle.
         return text
-    return json.dumps(restore_values(value, vault))
+    return json.dumps(restore_data(value, vault))
 
 
 class JsonFragments:

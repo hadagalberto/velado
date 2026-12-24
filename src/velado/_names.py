@@ -10,12 +10,15 @@ from ._types import Entity
 PARTICLES = frozenset("d da das de do dos e".split())
 LETTER = r"[^\W\d_]"
 WORD = rf"{LETTER}(?:{LETTER}|[\u0300-\u036f]){{0,39}}"
-_TOKEN = re.compile(rf"(?<![\w\u0300-\u036f-]){WORD}(?:[-'\u2019]{WORD})?(?![\w\u0300-\u036f-])")
+# A hyphen after a letter continues a word. Otherwise it is a list marker.
+_TOKEN = re.compile(
+    rf"(?<![\w\u0300-\u036f])(?<![^\W\d_]-)(?<![\u0300-\u036f]-){WORD}(?:[-'\u2019]{WORD})?(?![\w\u0300-\u036f-])"
+)
 _TITLE = r"(?:sr[.ªa]?|sra\.?|dr\.?|dra\.?|senhor(?:a)?|doutor(?:a)?)"
 PERSON_CUE = r"(?:paciente|cliente|titular|benefici[aá]ri[oa]|respons[aá]vel)"
 _CUE = re.compile(
     rf"(?<!\w)(?:(?:nome(?: completo| d[oa] {PERSON_CUE})?|{PERSON_CUE})"
-    rf"(?: ?[:=] ?| )(?:{_TITLE} )?|{_TITLE} )$",
+    rf"(?: ?[:=] ?| )(?:{_TITLE} )?|{_TITLE} |(?:meu nome [eé]|me chamo|chamo-me) )$",
     re.IGNORECASE,
 )
 # A field label or a title is strong enough evidence for a capitalised token
@@ -104,6 +107,11 @@ def _key(token: str) -> str:
     return "".join(c for c in decomposed if c.isascii() and c.isalpha())
 
 
+def _parts(token: str) -> frozenset[str]:
+    """Return the vocabulary keys of a token and of the parts of a hyphenated name."""
+    return frozenset((_key(token), *map(_key, token.split("-"))))
+
+
 def names(text: str) -> Iterator[Candidate]:
     first, last = _gazetteer()
     words = list(_TOKEN.finditer(text))
@@ -135,14 +143,14 @@ def names(text: str) -> Iterator[Candidate]:
         if start < blocked_until or key in _STOP_TOKENS:
             continue
         cue = _CUE.search(text, max(0, start - 72), start) is not None
-        known_first = key in first
+        known_first = key in first or _key(word[0].partition("-")[0]) in first
         if not known_first:
             # Only an explicit person cue makes a surname-only token ("Leão") or,
             # after a field label or title, an unlisted capitalised token a name.
             if not (
                 cue
                 and word[0][0].isupper()
-                and (key in last or _STRONG_CUE.search(text, max(0, start - 72), start))
+                and (_parts(word[0]) & last or _STRONG_CUE.search(text, max(0, start - 72), start))
             ):
                 continue
         elif not cue and (not word[0][0].isupper() or word[0].isupper() or key in _AMBIGUOUS_FIRST):
@@ -150,20 +158,22 @@ def names(text: str) -> Iterator[Candidate]:
 
         count = 1
         surname = False
-        listed = known_first or key in last
+        listed = known_first or bool(_parts(word[0]) & last)
         for tail in range(index + 1, stop):
             part = keys[tail]
             if part in PARTICLES:
                 continue
             token = words[tail][0]
+            is_last = bool(_parts(token) & last)
+            is_first = bool(_parts(token) & first)
             if part in _STOP_TOKENS or part in _FIELD_WORDS:
                 break
             # Once the name is established, an unlisted capitalised surname stays
             # in the span instead of reaching the model in clear. It must not be a
             # field label ("Endereço:") or an acronym after a mixed-case name.
             if (
-                part not in last
-                and part not in first
+                not is_last
+                and not is_first
                 and (
                     not token[0].isupper()
                     or _FIELD_LABEL.match(text, words[tail].end())
@@ -173,8 +183,8 @@ def names(text: str) -> Iterator[Candidate]:
                 break
             if not cue and (not token[0].isupper() or token.isupper()):
                 break
-            surname |= part in last
-            listed |= part in last or part in first
+            surname |= is_last
+            listed |= is_last or is_first
             count += 1
             end = words[tail].end()
 

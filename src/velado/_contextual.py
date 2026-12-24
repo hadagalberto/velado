@@ -5,7 +5,7 @@ from unicodedata import normalize as unicode_normalize
 
 from ._candidates import Candidate, Evidence
 from ._formats import DROP_SEPARATORS
-from ._names import PERSON_CUE, WORD, names
+from ._names import PERSON_CUE, WORD
 from ._types import Entity
 
 _FLAGS = re.IGNORECASE
@@ -18,7 +18,7 @@ _DATE = re.compile(
     r"nascid[oa] em|nasceu em|d[.]?n[.]?)"
     rf"{_LABEL_GAP}(?P<value>(?:[0-9]{{4}} ?- ?[0-9]{{2}} ?- ?[0-9]{{2}}|"
     r"[0-9]{1,2} ?(?P<sep>[/.-]) ?[0-9]{1,2} ?(?P=sep) ?[0-9]{4}))"
-    r"(?!\w| ?[/.-] ?[0-9])",
+    r"(?:(?=T[0-9]{2}:)|(?!\w| ?[/.-] ?[0-9]))",
     _FLAGS,
 )
 _AGE = re.compile(
@@ -70,6 +70,8 @@ _STREET_TYPE = (
     r"pra[cç]a|p[cç]a\.?|largo|ladeira|viela|via|quadra|servid[aã]o)"
 )
 _ADDRESS_LABEL = re.compile(rf"(?<!\w)(?:endere[cç]o|logradouro){_LABEL_GAP}$", _FLAGS)
+# "via" and "TV" are also a preposition and an appliance ("via Pix 500", "TV LG 50").
+_WEAK_STREET = re.compile(r"(?:via|TV) ")
 _FIELD_SEPARATOR = r"(?: ?[,/-] ?| )"
 _ADDRESS_WORD = (
     r"(?!(?:n[.º°]|bairro\b|cep\b|cidade\b|munic[ií]pio\b|uf\b|km\b|s/n\b|"
@@ -204,11 +206,12 @@ def _addresses(text: str) -> Iterator[Candidate]:
             end = city.end()
             if not cep and (cep := _ZIP.match(text, end)):
                 end = cep.end()
+        labelled = _ADDRESS_LABEL.search(text, max(0, start - 24), start) is not None
         if city or cep or neighborhood:
             confidence = 0.95
-        elif house:
+        elif house and (labelled or not _WEAK_STREET.match(text, start)):
             confidence = 0.85
-        elif _ADDRESS_LABEL.search(text, max(0, start - 24), start):
+        elif labelled:
             confidence = 0.7
         else:
             continue
@@ -223,8 +226,6 @@ def _addresses(text: str) -> Iterator[Candidate]:
 
 
 def contextual(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
-    if Entity.NAME in entities:
-        yield from names(text)
     if Entity.ADDRESS in entities:
         yield from _addresses(text)
     if Entity.AGE in entities:

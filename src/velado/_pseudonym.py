@@ -207,6 +207,22 @@ def _replace(
     return "".join(output)
 
 
+def replace_findings(
+    text: str,
+    findings: list[Finding],
+    vault: Vault,
+    *,
+    strategies: Mapping[Entity, Strategy | str] | None,
+    default: Strategy | str,
+) -> str:
+    overrides = {
+        Entity(entity): Strategy(strategy) for entity, strategy in (strategies or {}).items()
+    }
+    fallback = Strategy(default)
+    with vault._transaction(write=True) as state:
+        return _replace(text, state, findings, overrides, fallback)
+
+
 def pseudonymize(
     text: str,
     vault: Vault,
@@ -217,10 +233,5 @@ def pseudonymize(
     ner: NERDetector | None = None,
 ) -> str:
     """Replace findings with the chosen strategies and save reversible mappings."""
-    overrides = {
-        Entity(entity): Strategy(strategy) for entity, strategy in (strategies or {}).items()
-    }
-    fallback = Strategy(default)
     findings = detect(text, entities=entities, ner=ner)
-    with vault._transaction(write=True) as state:
-        return _replace(text, state, findings, overrides, fallback)
+    return replace_findings(text, findings, vault, strategies=strategies, default=default)

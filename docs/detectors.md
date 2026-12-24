@@ -43,7 +43,11 @@ Use entities para restringir a busca.
 Os detectores numéricos aceitam dígitos decimais Unicode, separadores de ponto,
 hífen e barra, e quebras de linha entre dígitos. A normalização converte
 caracteres ASCII de largura inteira, reúne espaços consecutivos e elimina
-caracteres de formatação invisíveis e seletores de variação. A função normalize
+caracteres de formatação invisíveis e seletores de variação. O sublinhado separa
+palavras, como em `_123.456.789-09_` e `cpf_12345678909.pdf`. Um número ligado a
+uma palavra por sublinhado precisa de rótulo, máscara usual ou dígitos
+verificadores válidos, e uma placa precisa de rótulo. O rótulo pode vir colado ao número, como em
+`CPF12345678909`. Em `entities`, um nome desconhecido causa `ValueError`. A função normalize
 expõe o texto de busca e o mapa de posições usado por detect.
 
 ## Detecção por contexto
@@ -158,6 +162,14 @@ ou na decodificação, e `2` para argumentos inválidos.
 - Números sem rótulo e números próximos podem ter interpretações concorrentes.
   A pontuação e os limites entre palavras ajudam a escolher os intervalos.
   A [avaliação sintética](evaluation.md) mede precisão e revocação nesses cenários.
+- Uma placa ou um CNPJ alfanumérico sem rótulo que se lê como palavras comuns e
+  um número, como `dez 2023` ou `ISO 9001`, não é detectado. Uma placa real com
+  essas letras precisa do rótulo `placa`. Do mesmo modo, `via` em minúsculas ou
+  `TV` seguido de nome e número, como `via Dutra 100`, só vira endereço com
+  rótulo, bairro, cidade ou CEP.
+- Dois números unidos por hífen ou travessão sem espaços ficam sem detecção
+  ou com intervalo incorreto. Nomes sem indicação de pessoa escritos só em
+  maiúsculas também ficam de fora.
 - O vocabulário finito pode omitir nomes raros ou estrangeiros. A lista curada
   cobre somente algumas palavras, cidades e marcas ambíguas. Endereços em formatos
   postais livres, idades em meses e datas de nascimento por extenso podem ficar

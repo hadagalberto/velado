@@ -54,6 +54,9 @@ assert answer == "Documento: 123.456.789-09."
 vault.destroy()
 ```
 
+Para registros JSON, `pseudonymize_data` usa o nome dos campos como contexto e
+`restore_data` desfaz a troca. Veja [dados estruturados](docs/integrations.md#dados-estruturados).
+
 ## Documentação
 
 - Estratégias por entidade, cofre criptografado e CLI em lote. [Estratégias](docs/strategies.md).

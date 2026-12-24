@@ -27,7 +27,8 @@ def fold(text: str) -> str:
 
 
 def _word(char: str) -> bool:
-    return bool(char) and (char.isalnum() or char == "_" or category(char).startswith("M"))
+    # An underscore is a boundary, as in detection: models write _emphasis_.
+    return bool(char) and (char.isalnum() or category(char).startswith("M"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,8 +82,18 @@ def _walk(
     node = root
     numeric = kind in {"digits", "+", "("}
     start = int(kind in {"+", "("})
+    escapes = 0
     for index in range(start, len(text)):
         char = text[index]
+        # Markdown writers escape the underscore: "<<CPF\_1>>". The backslash does
+        # not count towards the width of the alias.
+        if kind == "token" and char == "\\" and "_" in node.children:
+            if index + 1 == len(text):
+                return best, not final
+            if text[index + 1] != "_":
+                return best, False
+            escapes += 1
+            continue
         if numeric:
             if index and (char in _GAPS or char.isspace()):
                 if index + 1 >= node.width or not node.children:
@@ -93,12 +104,12 @@ def _walk(
             key = fold(char)
         for unit in key:
             child = node.children.get(unit)
-            if child is None or index >= child.width:
+            if child is None or index - escapes >= child.width:
                 return best, False
             node = child
         end = index + 1
         match = node.value
-        if match is not None and end <= match.width:
+        if match is not None and end - escapes <= match.width:
             if (
                 kind == "token"
                 or (end < len(text) and not _word(text[end]))
@@ -107,7 +118,7 @@ def _walk(
                 best = end, match
             elif end == len(text):
                 return best, True
-    return best, bool(node.children and len(text) < node.width and not final)
+    return best, bool(node.children and len(text) - escapes < node.width and not final)
 
 
 class Matcher:
@@ -192,7 +203,12 @@ class StreamingRestorer:
         return len(self._matcher.pending)
 
     def _emit(self, match: _Match) -> str:
-        return json.dumps(match.original)[1:-1] if self._json else match.original
+        if not self._json:
+            return match.original
+        # Automatic mode also handles prose, where "\u00e3" would reach a reader.
+        # An unpaired surrogate must stay escaped to be encodable.
+        ascii_only = not self._automatic or any("\ud800" <= c <= "\udfff" for c in match.original)
+        return json.dumps(match.original, ensure_ascii=ascii_only)[1:-1]
 
     @staticmethod
     def _raw(match: _Match) -> str:

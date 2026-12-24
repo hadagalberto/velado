@@ -142,6 +142,37 @@ caracteres. O argumento restaurado sai no final da escolha na OpenAI e
 antes de `content_block_stop` na Anthropic. Os metadados da chamada, como
 nome e identificador, chegam nos eventos do provedor.
 
+## Dados estruturados
+
+`pseudonymize_data` percorre um valor JSON já decodificado e devolve uma cópia
+com os textos pseudonimizados. O nome do campo serve de rótulo para o detector,
+então `João` é reconhecido em `nome` mesmo sem outro contexto. `restore_data`
+faz o caminho inverso. Os adaptadores usam as mesmas funções em argumentos e
+resultados JSON de ferramentas.
+
+```python
+from velado import SessionVault, pseudonymize_data, restore_data
+
+vault = SessionVault()
+record = {"nome": "João", "data_nascimento": "1990-02-01", "pedidos": [{"total": 10.5}]}
+safe = pseudonymize_data(record, vault)
+assert safe == {
+    "nome": "<<NOME_1>>",
+    "data_nascimento": "<<NASCIMENTO_2>>",
+    "pedidos": [{"total": 10.5}],
+}
+assert restore_data(safe, vault) == record
+```
+
+São reconhecidos nomes de campo em `snake_case`, `camelCase` e com ou sem
+acentos para pessoa (`nome`, `cliente`, `paciente`, `nome_mae`), CPF, CNPJ, CNH,
+PIS, RENAVAM, CNS, RG, CEP, placa, telefone, idade, nascimento, endereço,
+agência e conta. Itens de uma lista herdam o campo. O rótulo não dispensa as
+regras do detector: `{"nome": "Zorbélia"}` continua sem detecção porque o nome
+não está no vocabulário. Um campo como `idade_minima` também recebe o rótulo
+`idade`. Chaves e números que parecem dados pessoais causam
+`ValueError`, assim como valores fora dos tipos JSON.
+
 ## Limites
 
 - A cobertura inclui texto de mensagens, o texto de sistema da Anthropic,

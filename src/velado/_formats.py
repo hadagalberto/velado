@@ -57,7 +57,7 @@ _EMAIL = re.compile(
     rf"(?<![\w@{_ATEXT}])"
     rf'(?P<local>[{_ATEXT}]{{1,64}}|"(?:[\x20-\x21\x23-\x5b\x5d-\x7e]|\\[\x20-\x7e]){{0,62}}")'
     r"@(?P<domain>[A-Za-z0-9.-]{1,253}|\[(?:[Ii][Pp][Vv]6:)?[0-9a-fA-F:.]{2,45}\])"
-    r"(?![\w@-]|\.[\w.])"
+    r"(?![^\W_]|@)"
 )
 _DOMAIN_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
@@ -90,10 +90,10 @@ def _email_value(local: str, domain: str) -> str | None:
 # RFC 4291 §2.2 and RFC 3986 §3.2.2, using the standard library parsers.
 # https://www.rfc-editor.org/rfc/rfc4291.html#section-2.2
 # https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2.2
-_IPV4 = re.compile(r"(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\w|\.[\w.])")
+_IPV4 = re.compile(r"(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\w|\.\w)")
 _IPV6 = re.compile(
-    r"(?:(?<![\w:.])|(?<=(?i:\bip:))|(?<=(?i:\bipv6:)))"
-    r"[0-9A-Fa-f:.]{2,45}(?![\w:%]|\.[\w.])"
+    r"(?:(?<![\w:.])|(?<=\.\.\.)|(?<=(?i:\bip:))|(?<=(?i:\bipv6:)))"
+    r"[0-9A-Fa-f:][0-9A-Fa-f:.]{1,44}(?:(?=\.\.\.)|(?![\w:%]|\.[\w.]))"
 )
 
 
@@ -105,13 +105,14 @@ _DDDS = frozenset(
     "41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 "
     "71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split()
 )
-_PAREN_DDD = r"\( ?[0-9] ?[0-9] ?\)"
+# Numbers are often written with the national trunk prefix, as in (011).
+_PAREN_DDD = r"\( ?(?:0 ?)?[0-9] ?[0-9] ?\)"
 # The leading subscriber digit fixes its length. Otherwise a landline could
 # consume a separate single-digit quantity as a ninth subscriber digit.
 _PHONE = re.compile(
-    rf"(?<![\w+])(?:\+ ?5 ?5{GAP}(?:{_PAREN_DDD}|[0-9] ?[0-9])|{_PAREN_DDD})"
+    rf"(?:(?<![\w+])\+ ?5 ?5{GAP}(?:{_PAREN_DDD}|[0-9] ?[0-9])|(?<![0-9+]){_PAREN_DDD})"
     rf"{GAP}(?:[23456](?:{GAP}[0-9]){{7}}|[789](?:{GAP}[0-9]){{8}})"
-    r"(?!\w|[./-][0-9])"
+    r"(?!\w|[.-][0-9])"
 )
 _EXPLICIT_PREFIX = re.compile(r"\+ ?(?:[0-9](?: ?[0-9]){0,2} ?)?$")
 _NON_DIGIT = re.compile("[^0-9]")
@@ -219,7 +220,9 @@ def formatted_candidates(
             if match[0].startswith("(") and has_explicit_country(text, match.start()):
                 continue
             digits = _NON_DIGIT.sub("", match[0])
-            value = phone_value(digits)
+            if match[0].startswith("+"):
+                digits = digits[2:]
+            value = phone_value(digits.removeprefix("0"))
             if value is not None:
                 yield match.start(), match.end(), Entity.PHONE, value
     if Entity.PLATE in entities:
@@ -231,10 +234,18 @@ def formatted_candidates(
             yield match.start(), match.end(), Entity.PIX_EVP, match[0].replace(" ", "").lower()
     if Entity.EMAIL in entities:
         for match in _EMAIL.finditer(text):
-            domain = match["domain"].removesuffix(".")
-            value = _email_value(match["local"], domain)
+            # Sentence punctuation may touch the address: "a@example.com...",
+            # "...a@example.com" and the emphasis "_a@example.com_".
+            domain = match["domain"].partition("...")[0].rstrip(".-")
+            local = match["local"]
+            if not local.startswith('"'):
+                local = local.rpartition("...")[2].lstrip(".")
+                if text.startswith("_", match.end()):
+                    local = local.lstrip("_")
+            value = _email_value(local, domain) if local else None
             if value is not None:
-                yield match.start(), match.start("domain") + len(domain), Entity.EMAIL, value
+                start = match.end("local") - len(local)
+                yield start, match.start("domain") + len(domain), Entity.EMAIL, value
     if Entity.IPV4 in entities:
         for match in _IPV4.finditer(text):
             try:
@@ -244,7 +255,7 @@ def formatted_candidates(
             yield match.start(), match.end(), Entity.IPV4, str(ipv4)
     if Entity.IPV6 in entities:
         for match in _IPV6.finditer(text):
-            raw = match[0].removesuffix(".")
+            raw = match[0].partition("...")[0].rstrip(".")
             if raw.count(":") < 2:
                 continue
             try:

@@ -14,7 +14,7 @@ from anthropic.types import (
 )
 from pydantic import BaseModel
 
-from velado import StreamingRestorer, Vault, restore
+from velado import StreamingRestorer, Vault, pseudonymize_data, restore, restore_data
 
 from ._shared import (
     AsyncRestoredStream,
@@ -22,9 +22,7 @@ from ._shared import (
     RestoredStream,
     check_extra_body,
     protect_json,
-    protect_values,
     record,
-    restore_values,
 )
 
 _Messages = Iterable[Mapping[str, Any] | BaseModel]
@@ -39,7 +37,7 @@ def _protect_content(content: Any, vault: Vault) -> Any:
         if block["type"] == "text":
             block["text"] = protect_json(block["text"], vault)
         elif block["type"] in {"tool_use", "server_tool_use"}:
-            block["input"] = protect_values(block["input"], vault)
+            block["input"] = pseudonymize_data(block["input"], vault)
         elif block["type"] == "tool_result" and block.get("content") is not None:
             block["content"] = _protect_content(block["content"], vault)
         blocks.append(block)
@@ -64,7 +62,7 @@ def _restore_response(message: Message, vault: Vault) -> Message:
         if block.type == "text":
             block.text = restore(block.text, vault)
         elif block.type in {"tool_use", "server_tool_use"}:
-            block.input = restore_values(block.input, vault)
+            block.input = restore_data(block.input, vault)
     return message
 
 
@@ -84,7 +82,7 @@ class _RestoreEvents:
                 self.text[event.index] = text = StreamingRestorer(self.vault)
                 block.text = text.feed(block.text)
             elif block.type in {"tool_use", "server_tool_use"}:
-                block.input = restore_values(block.input, self.vault)
+                block.input = restore_data(block.input, self.vault)
         elif event.type == "content_block_delta":
             if event.delta.type == "text_delta":
                 event.delta.text = self.text[event.index].feed(event.delta.text)

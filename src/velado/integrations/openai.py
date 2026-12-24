@@ -7,6 +7,7 @@ from typing import Any, Literal, cast, overload
 from openai import AsyncOpenAI, OpenAI
 from openai.types.chat import ChatCompletion, ChatCompletionChunk, ChatCompletionMessageParam
 from openai.types.chat.chat_completion_chunk import (
+    ChoiceDelta,
     ChoiceDeltaFunctionCall,
     ChoiceDeltaToolCall,
     ChoiceDeltaToolCallFunction,
@@ -102,14 +103,20 @@ class _RestoreChunks:
     def __init__(self, vault: Vault) -> None:
         self.vault = vault
         self.choices: dict[int, _ChoiceState] = {}
+        self.finished: set[int] = set()
 
     def __call__(self, chunk: ChatCompletionChunk) -> Iterable[ChatCompletionChunk]:
         for choice in chunk.choices:
+            # Azure's content filter sends chunks without a delta, even after the finish.
+            if getattr(choice, "delta", None) is None:
+                if choice.finish_reason is None:
+                    continue
+                choice.delta = ChoiceDelta()
             if choice.index not in self.choices:
                 self.choices[choice.index] = _ChoiceState()
             state = self.choices[choice.index]
             delta = choice.delta
-            done = choice.finish_reason is not None
+            done = choice.finish_reason is not None or choice.index in self.finished
             for key in _TEXT_FIELDS:
                 content = getattr(delta, key)
                 if content is not None and key not in state.text:
@@ -144,6 +151,7 @@ class _RestoreChunks:
                 if state.arguments:
                     delta.tool_calls = list(tools.values())
                 del self.choices[choice.index]
+                self.finished.add(choice.index)
         yield chunk
 
     def finish(self) -> None:
