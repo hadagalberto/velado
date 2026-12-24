@@ -29,6 +29,8 @@ _GAP = re.compile(GAP)
 _DASHES = frozenset("\u2013\u2014\u2015")
 # A slash also separates alternatives, as in "123.456.789-09/12.345.678/0001-95".
 _TIGHT_GAP = frozenset(".-")
+# Check digits outweigh the slash of a process or invoice number for these.
+_SLASH_CHECKED = frozenset({Entity.CPF, Entity.CNPJ, Entity.CREDIT_CARD})
 _FRACTION = re.compile(r"[0-9]/#|#/[0-9]")
 _DATE_LIKE = re.compile(r"[0-9]{2}([./-])[0-9]{2}\1[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _LABELS = {
@@ -236,7 +238,7 @@ def _candidates(original: str, text: str, entities: frozenset[Entity]) -> Iterat
             if evidence is not Evidence.DISTINCT_FORMAT and _FRACTION.search(
                 text[max(0, start - 2) : start] + "#" + text[end : end + 2]
             ):
-                valid = entity in {Entity.CPF, Entity.CNPJ} and candidate.quality == 2
+                valid = entity in _SLASH_CHECKED and candidate.quality == 2
                 # "+55", the area code and nine digits.
                 mobile = entity is Entity.PHONE and len(candidate.normalized or "") == 14
                 if not valid and not mobile:

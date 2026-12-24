@@ -92,8 +92,8 @@ def _email_value(local: str, domain: str) -> str | None:
 # https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2.2
 _IPV4 = re.compile(r"(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\w|\.\w)")
 _IPV6 = re.compile(
-    r"(?:(?<![\w:.])|(?<=(?i:\bip:))|(?<=(?i:\bipv6:)))"
-    r"[0-9A-Fa-f:.]{2,45}(?![\w:%]|\.[\w.])"
+    r"(?:(?<![\w:.])|(?<=\.\.\.)|(?<=(?i:\bip:))|(?<=(?i:\bipv6:)))"
+    r"[0-9A-Fa-f:][0-9A-Fa-f:.]{1,44}(?:(?=\.\.\.)|(?![\w:%]|\.[\w.]))"
 )
 
 
@@ -236,7 +236,7 @@ def formatted_candidates(
         for match in _EMAIL.finditer(text):
             # Sentence punctuation may touch the address: "a@example.com...",
             # "...a@example.com" and the emphasis "_a@example.com_".
-            domain = match["domain"].rstrip(".-")
+            domain = match["domain"].partition("...")[0].rstrip(".-")
             local = match["local"]
             if not local.startswith('"'):
                 local = local.rpartition("...")[2].lstrip(".")
@@ -255,7 +255,7 @@ def formatted_candidates(
             yield match.start(), match.end(), Entity.IPV4, str(ipv4)
     if Entity.IPV6 in entities:
         for match in _IPV6.finditer(text):
-            raw = match[0].rstrip(".")
+            raw = match[0].partition("...")[0].rstrip(".")
             if raw.count(":") < 2:
                 continue
             try:

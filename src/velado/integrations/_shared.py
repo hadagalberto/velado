@@ -32,15 +32,21 @@ def check_extra_body(options: Mapping[str, Any], *fields: str) -> None:
         raise ValueError("extra_body cannot override protected request fields")
 
 
+_MALFORMED = object()
+
+
 def protect_json(text: str, vault: Vault, *, required: bool = False) -> str:
     if not required and not text.lstrip().startswith(("{", "[")):
         return pseudonymize(text, vault)
     try:
         value = json.loads(text)
     except ValueError:
+        value = _MALFORMED
+    if value is _MALFORMED:
         if not required:
             return pseudonymize(text, vault)
-        raise ValueError("tool arguments must be valid JSON") from None
+        # Raised outside the handler: JSONDecodeError keeps the document in clear.
+        raise ValueError("tool arguments must be valid JSON")
     return json.dumps(pseudonymize_data(value, vault), allow_nan=False)
 
 

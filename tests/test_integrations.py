@@ -555,3 +555,21 @@ def test_filtered_choice_without_a_delta_releases_the_held_text() -> None:
             chunks = list(stream)
     assert [chunk.choices[0].delta.content for chunk in chunks] == ["Oi ", "<<EMA"]
     assert chunks[-1].choices[0].finish_reason == "content_filter"
+
+
+def test_invalid_tool_json_error_does_not_carry_the_document() -> None:
+    # JSONDecodeError.doc holds the whole input, and error trackers follow __context__.
+    message = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "id": "call",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": '{"email": ' + EMAIL},
+            }
+        ],
+    }
+    client = VeladoOpenAI(openai.OpenAI(api_key=KEY), SessionVault())
+    with pytest.raises(ValueError, match="valid JSON") as error:
+        client.chat.completions.create(model="synthetic", messages=[message])
+    assert error.value.__context__ is None and error.value.__cause__ is None

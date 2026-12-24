@@ -142,3 +142,23 @@ def test_entity_filter_rejects_unknown_names_instead_of_finding_nothing() -> Non
         with pytest.raises(ValueError):
             pseudonymize(text, SessionVault(), entities=wrong)  # type: ignore[arg-type]
     assert detect(text, entities=["cpf"]) == detect(text)  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("IP...2001:db8::1", ["2001:db8::1"]),
+        ("2001:db8::1...ok", ["2001:db8::1"]),
+        ("2001:db8::1...123.456.789-09", ["2001:db8::1", "123.456.789-09"]),
+        ("joao@example.com...123", ["joao@example.com"]),
+        ("joao@example.com...Maria", ["joao@example.com"]),
+    ],
+)
+def test_ellipsis_between_a_value_and_a_word(text: str, values: list[str]) -> None:
+    assert [f.value for f in detect(text)] == values
+
+
+def test_card_next_to_a_slash_and_a_number() -> None:
+    # 4111 1111 1111 1111 is the usual test number: Luhn sum 30.
+    text = "4111 1111 1111 1111/123.456.789-09"
+    assert [f.value for f in detect(text)] == ["4111 1111 1111 1111", "123.456.789-09"]
