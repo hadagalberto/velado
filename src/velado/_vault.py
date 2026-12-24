@@ -27,15 +27,16 @@ class CollisionError(VaultError):
 
 @dataclass(frozen=True, slots=True)
 class Entry:
+    # Error trackers record the repr of local variables, so hide the secrets.
     entity: Entity
-    original: str
+    original: str = field(repr=False)
     alias: str
     token: bool
 
 
 @dataclass(slots=True)
 class State:
-    key: bytes
+    key: bytes = field(repr=False)
     expires: float | None
     counter: int = 0
     entries: list[Entry] = field(default_factory=list)
