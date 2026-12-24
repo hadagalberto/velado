@@ -164,7 +164,9 @@ ou na decodificação, e `2` para argumentos inválidos.
   A [avaliação sintética](evaluation.md) mede precisão e revocação nesses cenários.
 - Uma placa ou um CNPJ alfanumérico sem rótulo que se lê como palavras comuns e
   um número, como `dez 2023` ou `ISO 9001`, não é detectado. Uma placa real com
-  essas letras precisa do rótulo `placa`.
+  essas letras precisa do rótulo `placa`. Do mesmo modo, `via` em minúsculas ou
+  `TV` seguido de nome e número, como `via Dutra 100`, só vira endereço com
+  rótulo, bairro, cidade ou CEP.
 - Dois números unidos por hífen ou travessão sem espaços ficam sem detecção
   ou com intervalo incorreto. Nomes sem indicação de pessoa escritos só em
   maiúsculas também ficam de fora.
