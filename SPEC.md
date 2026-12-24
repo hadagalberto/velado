@@ -52,6 +52,19 @@ No official CNH check-digit rule is published and the public variants
 disagree when the first remainder is 10, so detection accepts either
 variant there and surrogates avoid those bases.
 
+Audit 2026-12-24 decisions for detection (see `docs/AUDIT-2026-12-24.md`):
+- An underscore separates words, because models write `_emphasis_` and files
+  are named `cpf_12345678909.pdf`. A number joined to a word by an underscore
+  needs a label, a conventional mask or valid check digits, since identifiers
+  such as `IMG_20231224` are common.
+- A slash separates alternatives, except between a number and a digit where
+  only a mask, a mobile number or valid CPF or CNPJ digits decide.
+- An unlabelled plate or alphanumeric CNPJ that reads as ordinary words and a
+  number is dropped, because "dez 2023" was replaced in normal prose. Real
+  plates with those letters need a label.
+- An unknown entity name in `entities` raises ValueError, because an empty
+  result would send the data in clear.
+
 ## Pseudonymisation
 
 Strategies, chosen per entity type:
@@ -100,6 +113,17 @@ Review 2026-12 decisions (see `docs/REVIEW-2026-12.md`):
   with 0700 on POSIX, because SQLite's default 0644 exposed the ciphertext
   to other local users.
 
+Audit 2026-12-24 decisions (see `docs/AUDIT-2026-12-24.md`):
+- A token matches with its underscores escaped as in Markdown (`<<CPF\_1>>`),
+  because models write it that way. The backslashes do not count towards the
+  width, so the lookahead bound for tokens becomes the longest token plus one
+  character per underscore.
+- An underscore is a word boundary for surrogates, as in detection.
+- Automatic JSON mode escapes only what RFC 8259 section 7 requires, because
+  the mode also handles prose. Explicit `json_strings=True` stays ASCII.
+- The repr of the vault state omits the key and the originals, because error
+  trackers record local variables.
+
 ## Integrations (optional extras)
 
 - `velado.integrations.openai` and `velado.integrations.anthropic`: wrap the official Python SDK clients so `messages.create` / `chat.completions.create` (sync, async, streaming, tool calls and tool results) are pseudonymised on the way out and restored on the way back. Tests use the SDKs with an `httpx.MockTransport` (no network, no keys).
@@ -112,6 +136,11 @@ core streaming restorer with independent state per choice or block.
 JSON tool arguments are decoded at the end of the choice or block and
 limited to 1,048,576 characters per call. This allows correct escaping
 when originals contain quotation marks and keeps object keys intact.
+
+`pseudonymize_data` and `restore_data` walk decoded JSON and give the detector
+the field name as a label (audit 2026-12-24). A value such as `{"nome": "João"}`
+has no other context, and tool results usually have this shape. The adapters
+use the same functions. A NER model still receives the unmodified value.
 
 ## CLI
 

@@ -14,7 +14,9 @@ Para conter o texto retido, essas variações são reconhecidas quando têm
 até o mesmo comprimento do substituto publicado. Um prenome abreviado
 restaura só o primeiro nome original. O nome completo tem preferência
 quando os dois formam um prefixo válido. Substitutos em texto respeitam
-limites de palavra. O delimitador dos tokens permite usá-los junto de
+limites de palavra, e o sublinhado conta como limite. Um token escrito em
+Markdown com o sublinhado escapado, como `<<CPF\_1>>`, também é restaurado.
+O delimitador dos tokens permite usá-los junto de
 letras e outros tokens.
 
 ```python
@@ -31,7 +33,8 @@ assert stream.finish() == ""
 ```
 
 O fluxo retém de uma chamada para a próxima no máximo o comprimento do
-maior pseudônimo. `buffered_characters` informa quantos caracteres de
+maior pseudônimo, mais uma barra invertida por sublinhado do token.
+`buffered_characters` informa quantos caracteres de
 entrada aguardam uma decisão naquele momento. O limite cobre esse trecho
 pendente. O índice de aliases usa memória proporcional ao cofre, e cada
 chamada ainda recebe e retorna strings completas.
@@ -40,6 +43,7 @@ Quando o início tem a forma de um objeto ou array JSON, a restauração
 atua sobre aliases literais dentro de strings e escapa a substituição.
 No modo automático, aliases fora de strings também são restaurados, sem
 escape, porque um texto como `[1] ...` ou `[nota] ...` pode parecer JSON.
+Esse modo mantém os acentos nos valores e escapa apenas o que a RFC exige.
 Passe `json_strings=True` para escolher esse modo explicitamente, inclusive
 para uma string JSON na raiz, ou `json_strings=False` para texto simples.
 No modo explícito, somente o conteúdo de strings JSON é restaurado.
@@ -65,6 +69,8 @@ Substitutos curtos, como uma idade de dois dígitos, também correspondem a
 ocorrências casuais do mesmo valor na resposta. Com o substituto `48`, a
 frase "prazo de 48 horas" volta como "prazo de 42 horas". Prefira tokens
 para idades, CEPs e outros valores curtos que serão restaurados.
+Tokens com espaços internos (`<< CPF_1 >>`) ou com entidades HTML
+(`&lt;&lt;CPF_1&gt;&gt;`) não são restaurados.
 Referências só ao sobrenome, nomes em ordem invertida ("Souza, Ana"),
 espaços duplicados dentro do nome e acentos escritos como marcas
 combinantes separadas não são restaurados.
