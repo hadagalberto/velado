@@ -237,7 +237,10 @@ def _candidates(original: str, text: str, entities: frozenset[Entity]) -> Iterat
                 text[max(0, start - 2) : start] + "#" + text[end : end + 2]
             ):
                 valid = entity in {Entity.CPF, Entity.CNPJ} and candidate.quality == 2
-                if not valid and entity is not Entity.PHONE:
+                mobile = entity is Entity.PHONE and len(candidate.normalized) == len(
+                    "+5511900000000"
+                )
+                if not valid and not mobile:
                     continue
             distinct = evidence is Evidence.DISTINCT_FORMAT and entity is not Entity.PLATE
             if candidate.quality < 2 and not distinct and _joined(text, start, end):
@@ -255,7 +258,9 @@ def _shapes(original: str, text: str, entities: frozenset[Entity]) -> Iterator[C
         if _label_before(text, start) is entity:
             evidence = Evidence.LABELLED_IDENTIFIER
         elif entity is Entity.PLATE:
-            if _prose_plate(text[start:end]):
+            # "_ato2015-2018" is a folder in the address of every recent federal law.
+            lowercase_slug = text[max(0, start - 1) : start] == "\0" and text[start].islower()
+            if lowercase_slug or _prose_plate(text[start:end]):
                 continue
             if text.count(" ", start, end) > 1:
                 evidence = Evidence.PARTIAL_NUMBER

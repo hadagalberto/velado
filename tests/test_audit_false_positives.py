@@ -23,6 +23,8 @@ def _found(text: str) -> list[tuple[Entity, str]]:
         "A turma tem 35 alunos e 12 professores.",
         "Paguei via Pix 500 reais e enviei via Sedex 10.",
         "Comprei uma TV Samsung 50 polegadas.",
+        "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm",
+        "https://dl.acm.org/doi/pdf/10.1145/42372.42381",
     ],
 )
 def test_ordinary_prose_is_not_a_plate_a_cnpj_or_an_address(text: str) -> None:
