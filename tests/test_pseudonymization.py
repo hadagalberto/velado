@@ -229,7 +229,9 @@ def test_json_strings_escape_originals_without_rescanning() -> None:
     assert restore('"<<nome_2>>"', vault, json_strings=True) == json.dumps(original)
     assert restore("[info] <<nome_2>>", vault, json_strings=False) == "[info] " + original
     assert restore("[INFO] <<nome_2>>", vault) == "[INFO] " + original
-    assert restore(' { "x": "<<nome_2>>" }', vault) == ' { "x": ' + json.dumps(original) + " }"
+    # Automatic mode escapes only what the section above requires, so accents stay readable.
+    escaped = json.dumps(original, ensure_ascii=False)
+    assert restore(' { "x": "<<nome_2>>" }', vault) == ' { "x": ' + escaped + " }"
 
 
 @given(st.data(), st.sampled_from([False, True]))
