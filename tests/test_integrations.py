@@ -501,3 +501,57 @@ def test_stream_cleanup_and_argument_bound(claude: bool, action: str) -> None:
                 assert not body.closed
             assert "<<EMA" not in str(event)
         assert body.closed
+
+
+@pytest.mark.parametrize("delta", [{}, None, "absent"], ids=["empty", "null", "absent"])
+def test_annotation_chunk_after_the_finish_reason_does_not_break_the_stream(delta: Any) -> None:
+    # Azure OpenAI's asynchronous content filter sends annotations for a choice
+    # after its last text, with a null finish_reason and no content.
+    # https://learn.microsoft.com/azure/ai-foundry/openai/concepts/content-streaming
+    annotation = _openai_chunk((0, {}, None))
+    annotation["choices"][0]["content_filter_offsets"] = {"start_offset": 0, "end_offset": 9}
+    if delta == "absent":
+        del annotation["choices"][0]["delta"]
+    else:
+        annotation["choices"][0]["delta"] = delta
+    body = _sse(
+        [
+            _openai_chunk((0, {"role": "assistant", "content": ALIAS[:5]}, None)),
+            _openai_chunk((0, {"content": ALIAS[5:]}, "stop")),
+            annotation,
+        ],
+        claude=False,
+    )
+
+    def provider(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+    with httpx.Client(transport=httpx.MockTransport(provider)) as http:
+        client = VeladoOpenAI(openai.OpenAI(api_key=KEY, http_client=http), SessionVault())
+        with client.chat.completions.create(
+            model="synthetic", messages=[{"role": "user", "content": EMAIL}], stream=True
+        ) as stream:
+            chunks = list(stream)
+    assert len(chunks) == 3
+    text = "".join(chunk.choices[0].delta.content or "" for chunk in chunks[:2])
+    assert text == EMAIL
+
+
+def test_filtered_choice_without_a_delta_releases_the_held_text() -> None:
+    # The same page shows a blocked stream ending in a chunk with finish_reason
+    # "content_filter" and no delta. The partial token before it is plain text.
+    blocked = _openai_chunk((0, {}, "content_filter"))
+    del blocked["choices"][0]["delta"]
+    body = _sse([_openai_chunk((0, {"content": "Oi <<EMA"}, None)), blocked], claude=False)
+
+    def provider(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+    with httpx.Client(transport=httpx.MockTransport(provider)) as http:
+        client = VeladoOpenAI(openai.OpenAI(api_key=KEY, http_client=http), SessionVault())
+        with client.chat.completions.create(
+            model="synthetic", messages=[{"role": "user", "content": EMAIL}], stream=True
+        ) as stream:
+            chunks = list(stream)
+    assert [chunk.choices[0].delta.content for chunk in chunks] == ["Oi ", "<<EMA"]
+    assert chunks[-1].choices[0].finish_reason == "content_filter"
