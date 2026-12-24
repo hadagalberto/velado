@@ -27,7 +27,8 @@ def fold(text: str) -> str:
 
 
 def _word(char: str) -> bool:
-    return bool(char) and (char.isalnum() or char == "_" or category(char).startswith("M"))
+    # An underscore is a boundary, as in detection: models write _emphasis_.
+    return bool(char) and (char.isalnum() or category(char).startswith("M"))
 
 
 @dataclass(frozen=True, slots=True)
