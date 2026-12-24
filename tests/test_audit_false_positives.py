@@ -17,7 +17,7 @@ def _found(text: str) -> list[tuple[Entity, str]]:
     [
         "Pagamento de dez 2023 e jan/2024, ref. MAR-2024.",
         "O contrato dos 2024 itens cita a Lei 8080.",
-        "Certificado ISO 9001 conforme a NBR 6023.",
+        "Certificado ISO 9001 conforme a NBR 6023 e a RFC 8259.",
         "Resultado melhor que o de 2023 e a de 2022.",
         "Ligue no telefone novo 42 vezes em dezembro 2023.",
         "A turma tem 35 alunos e 12 professores.",

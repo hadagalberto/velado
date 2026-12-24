@@ -82,7 +82,7 @@ _NUMERIC_LENGTHS = {
 _MONTHS = frozenset("jan fev mar abr mai jun jul ago set out nov dez".split())
 _PROSE_TRIGRAMS = frozenset(
     """
-    ano art ate com cep das dia dos ela ele fim iso lei mes nas nbr nos num ona oab per por pos
+    ano art ate com cep das dia dos ela ele fim iso lei mes nas nbr rfc nos num ona oab per por pos
     pre pro qtd que ref reg res rua sao sem ser seu sob sua tem ter tel uma vez via voo
     """.split()
 )
@@ -237,9 +237,8 @@ def _candidates(original: str, text: str, entities: frozenset[Entity]) -> Iterat
                 text[max(0, start - 2) : start] + "#" + text[end : end + 2]
             ):
                 valid = entity in {Entity.CPF, Entity.CNPJ} and candidate.quality == 2
-                mobile = entity is Entity.PHONE and len(candidate.normalized) == len(
-                    "+5511900000000"
-                )
+                # "+55", the area code and nine digits.
+                mobile = entity is Entity.PHONE and len(candidate.normalized or "") == 14
                 if not valid and not mobile:
                     continue
             distinct = evidence is Evidence.DISTINCT_FORMAT and entity is not Entity.PLATE

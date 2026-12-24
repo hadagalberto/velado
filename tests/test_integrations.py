@@ -507,7 +507,7 @@ def test_stream_cleanup_and_argument_bound(claude: bool, action: str) -> None:
 def test_annotation_chunk_after_the_finish_reason_does_not_break_the_stream(delta: Any) -> None:
     # Azure OpenAI's asynchronous content filter sends annotations for a choice
     # after its last text, with a null finish_reason and no content.
-    # https://learn.microsoft.com/azure/ai-foundry/openai/concepts/content-streaming
+    # https://learn.microsoft.com/azure/foundry/openai/concepts/content-streaming
     annotation = _openai_chunk((0, {}, None))
     annotation["choices"][0]["content_filter_offsets"] = {"start_offset": 0, "end_offset": 9}
     if delta == "absent":
