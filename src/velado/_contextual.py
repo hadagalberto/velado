@@ -70,6 +70,8 @@ _STREET_TYPE = (
     r"pra[cç]a|p[cç]a\.?|largo|ladeira|viela|via|quadra|servid[aã]o)"
 )
 _ADDRESS_LABEL = re.compile(rf"(?<!\w)(?:endere[cç]o|logradouro){_LABEL_GAP}$", _FLAGS)
+# "via" and "TV" are also a preposition and an appliance ("via Pix 500", "TV LG 50").
+_WEAK_STREET = re.compile(r"(?:via|TV) ")
 _FIELD_SEPARATOR = r"(?: ?[,/-] ?| )"
 _ADDRESS_WORD = (
     r"(?!(?:n[.º°]|bairro\b|cep\b|cidade\b|munic[ií]pio\b|uf\b|km\b|s/n\b|"
@@ -204,11 +206,12 @@ def _addresses(text: str) -> Iterator[Candidate]:
             end = city.end()
             if not cep and (cep := _ZIP.match(text, end)):
                 end = cep.end()
+        labelled = _ADDRESS_LABEL.search(text, max(0, start - 24), start) is not None
         if city or cep or neighborhood:
             confidence = 0.95
-        elif house:
+        elif house and (labelled or not _WEAK_STREET.match(text, start)):
             confidence = 0.85
-        elif _ADDRESS_LABEL.search(text, max(0, start - 24), start):
+        elif labelled:
             confidence = 0.7
         else:
             continue

@@ -9,6 +9,7 @@ from ._candidates import Candidate, Evidence, select
 from ._checksums import CHECKSUMS
 from ._contextual import contextual
 from ._formats import (
+    DROP_SEPARATORS,
     GAP,
     boleto_shape,
     card_prefix,
@@ -74,6 +75,44 @@ _NUMERIC_LENGTHS = {
     Entity.PHONE: (10, 11, 12, 13),
     Entity.BOLETO: (47, 48),
 }
+
+
+# Words that precede a year, a law or a quantity in ordinary text. Followed by
+# four digits they have the old plate shape LLLNNNN: "dez 2023", "Lei 8080".
+_MONTHS = frozenset("jan fev mar abr mai jun jul ago set out nov dez".split())
+_PROSE_TRIGRAMS = frozenset(
+    """
+    ano art ate com cep das dia dos ela ele fim iso lei mes nas nbr nos num ona oab per por pos
+    pre pro qtd que ref reg res rua sao sem ser seu sob sua tem ter tel uma vez via voo
+    """.split()
+)
+_YEAR = re.compile(r"(?:19|20)[0-9]{2}")
+_CNPJ_GROUPS = (2, 3, 3, 4, 2)
+
+
+def _prose_plate(display: str) -> bool:
+    """Tell whether an unlabelled plate shape reads as ordinary words and a number."""
+    value = display.translate(DROP_SEPARATORS)
+    letters, digits = value[:3], value[3:]
+    if not display.startswith((letters, " ".join(letters))):
+        return True  # The letters come from two words: "o de 2023".
+    if not digits.isdecimal():
+        return False
+    key = letters.casefold()
+    if key in _MONTHS and _YEAR.fullmatch(digits):
+        return True
+    return key in _PROSE_TRIGRAMS and display.count(" ") == 1
+
+
+def _prose_cnpj(display: str, valid: bool) -> bool:
+    """Tell whether an unlabelled alphanumeric CNPJ was assembled from separate words."""
+    groups = tuple(map(len, re.split(r"[ ./-]+", display)))
+    if len(groups) == 1 or groups == _CNPJ_GROUPS or set(groups) == {1}:
+        return False
+    if _MASKS[Entity.CNPJ].fullmatch(display.replace(" ", "")):
+        return False
+    base = display.translate(DROP_SEPARATORS)[:12]
+    return not valid or base.isalpha()
 
 
 def _label_before(text: str, start: int) -> Entity | None:
@@ -171,14 +210,25 @@ def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
         evidence = Evidence.DISTINCT_FORMAT
         if _label_before(text, start) is entity:
             evidence = Evidence.LABELLED_IDENTIFIER
-        elif entity is Entity.PLATE and text.count(" ", start, end) > 1:
-            evidence = Evidence.PARTIAL_NUMBER
+        elif entity is Entity.PLATE:
+            if _prose_plate(text[start:end]):
+                continue
+            if text.count(" ", start, end) > 1:
+                evidence = Evidence.PARTIAL_NUMBER
         yield Candidate(start, end, entity, value, evidence)
 
     if Entity.CNPJ in entities:
         for start, end, value in cnpj_candidates(text):
-            evidence = _evidence(Entity.CNPJ, _label_before(text, start), text[start:end], False)
-            yield _candidate(start, end, Entity.CNPJ, value, evidence)
+            label = _label_before(text, start)
+            candidate = _candidate(
+                start,
+                end,
+                Entity.CNPJ,
+                value,
+                _evidence(Entity.CNPJ, label, text[start:end], False),
+            )
+            if label is Entity.CNPJ or not _prose_cnpj(text[start:end], candidate.quality > 0):
+                yield candidate
 
     by_length: dict[int, list[Entity]] = {}
     for entity, lengths in _NUMERIC_LENGTHS.items():
