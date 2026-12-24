@@ -5,7 +5,7 @@ from unicodedata import normalize as unicode_normalize
 
 from ._candidates import Candidate, Evidence
 from ._formats import DROP_SEPARATORS
-from ._names import PERSON_CUE, WORD, names
+from ._names import PERSON_CUE, WORD
 from ._types import Entity
 
 _FLAGS = re.IGNORECASE
@@ -226,8 +226,6 @@ def _addresses(text: str) -> Iterator[Candidate]:
 
 
 def contextual(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
-    if Entity.NAME in entities:
-        yield from names(text)
     if Entity.ADDRESS in entities:
         yield from _addresses(text)
     if Entity.AGE in entities:

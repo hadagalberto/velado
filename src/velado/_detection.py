@@ -18,14 +18,18 @@ from ._formats import (
     has_explicit_country,
     phone_value,
 )
-from ._normalization import normalize
+from ._names import names
+from ._normalization import NormalizedText, normalize
 from ._types import Entity, Finding
 from .ner import NERDetector
 
 _DIGIT_GROUP = re.compile(r"[0-9]+")
 _WORD = re.compile(r"\w")
 _GAP = re.compile(GAP)
-_TIGHT_GAP = frozenset("./-")
+_DASHES = frozenset("\u2013\u2014\u2015")
+# A slash also separates alternatives, as in "123.456.789-09/12.345.678/0001-95".
+_TIGHT_GAP = frozenset(".-")
+_FRACTION = re.compile(r"[0-9]/#|#/[0-9]")
 _DATE_LIKE = re.compile(r"[0-9]{2}([./-])[0-9]{2}\1[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _LABELS = {
     Entity.CPF: "cpf",
@@ -41,12 +45,8 @@ _LABELS = {
     Entity.PLATE: "placa",
     Entity.BOLETO: r"boleto|conv[eê]nio|linha digit[aá]vel",
 }
-_LABEL = re.compile(
-    r"(?<!\w)(?:"
-    + "|".join(f"(?P<{entity.value}>{pattern})" for entity, pattern in _LABELS.items())
-    + r")(?: ?[:=#-] ?| )$",
-    re.IGNORECASE,
-)
+_LABEL_NAMES = "|".join(f"(?P<{entity.value}>{pattern})" for entity, pattern in _LABELS.items())
+_LABEL = re.compile(rf"(?<!\w)(?:{_LABEL_NAMES})(?: ?[:=#-] ?| |\0+)?$", re.IGNORECASE)
 _MASKS = {
     Entity.CPF: re.compile(r"[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}"),
     Entity.CNPJ: re.compile(
@@ -132,7 +132,7 @@ def _numeric_windows(text: str, lengths: set[int]) -> Iterator[tuple[int, int, s
     ]
     for index, first in enumerate(groups):
         start = first.start()
-        if start and _WORD.match(text, start - 1):
+        if start and _WORD.match(text, start - 1) and _label_before(text, start) is None:
             continue
         if (
             index
@@ -180,7 +180,13 @@ def _numeric_value(entity: Entity, digits: str, label: Entity | None, display: s
         return None
     elif entity is Entity.BOLETO and not boleto_shape(digits):
         return None
-    return phone_value(digits) if entity is Entity.PHONE else digits
+    elif entity is Entity.PHONE:
+        # The national trunk prefix makes 11 or 12 digits. Eleven unlabelled digits
+        # starting with zero are more often another identifier.
+        if digits[0] == "0" and (len(digits) == 12 or label is entity):
+            digits = digits[1:]
+        return phone_value(digits)
+    return digits
 
 
 def _evidence(entity: Entity, label: Entity | None, display: str, whole_run: bool) -> Evidence:
@@ -205,8 +211,46 @@ def _candidate(start: int, end: int, entity: Entity, value: str, evidence: Evide
     return Candidate(start, end, entity, value, evidence, quality)
 
 
-def _candidates(text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
-    for start, end, entity, value in formatted_candidates(text, entities):
+def _joined(text: str, start: int, end: int) -> bool:
+    """Tell whether underscores join the value to a word, as in "IMG_20231224".
+
+    Underscores with a word on neither outer side are emphasis: "_01310-100_".
+    """
+    while start and text[start - 1] == "\0":
+        start -= 1
+        if start and _WORD.match(text, start - 1):
+            return True
+    while end < len(text) and text[end] == "\0":
+        end += 1
+        if _WORD.match(text, end):
+            return True
+    return False
+
+
+def _candidates(original: str, text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
+    """Yield the matches that have enough evidence for their surroundings."""
+    for candidate in _shapes(original, text, entities):
+        entity, evidence = candidate.entity, candidate.evidence
+        if evidence < Evidence.LABELLED_CEP and evidence is not Evidence.CONVENTIONAL_MASK:
+            start, end = candidate.start, candidate.end
+            if evidence is not Evidence.DISTINCT_FORMAT and _FRACTION.search(
+                text[max(0, start - 2) : start] + "#" + text[end : end + 2]
+            ):
+                valid = entity in {Entity.CPF, Entity.CNPJ} and candidate.quality == 2
+                if not valid and entity is not Entity.PHONE:
+                    continue
+            distinct = evidence is Evidence.DISTINCT_FORMAT and entity is not Entity.PLATE
+            if candidate.quality < 2 and not distinct and _joined(text, start, end):
+                continue
+        yield candidate
+
+
+def _shapes(original: str, text: str, entities: frozenset[Entity]) -> Iterator[Candidate]:
+    formatted = chain(
+        formatted_candidates(original, entities & {Entity.EMAIL}),
+        formatted_candidates(text, entities - {Entity.EMAIL}),
+    )
+    for start, end, entity, value in formatted:
         evidence = Evidence.DISTINCT_FORMAT
         if _label_before(text, start) is entity:
             evidence = Evidence.LABELLED_IDENTIFIER
@@ -279,6 +323,14 @@ def _ner_candidates(text: str, enabled: frozenset[Entity], ner: NERDetector) -> 
         )
 
 
+def _break_dashes(text: str, search: NormalizedText, words: str) -> str:
+    """Restore en and em dashes as punctuation, so they do not hyphenate names."""
+    return "".join(
+        "," if char == "-" and text[span.start] in _DASHES else char
+        for char, span in zip(words, search.offsets, strict=True)
+    )
+
+
 def detect(
     text: str,
     *,
@@ -296,13 +348,22 @@ def detect(
     """
     if not 0 <= invalid_confidence < 1:
         raise ValueError("invalid_confidence must be in [0, 1)")
-    enabled = frozenset(Entity if entities is None else entities)
+    # Converting rejects an unknown name, which would otherwise match nothing.
+    enabled = frozenset(Entity if entities is None else map(Entity, entities))
     if not enabled or not text:
         return []
     search = normalize(text)
+    # Regular expressions treat an underscore as a letter, which would hide values
+    # in _emphasis_ and in file_names. Only e-mail addresses contain underscores.
+    words = search.text.replace("_", "\0")
 
     def candidates() -> Iterator[Candidate]:
-        for candidate in chain(_candidates(search.text, enabled), contextual(search.text, enabled)):
+        found = chain(
+            _candidates(search.text, words, enabled),
+            contextual(words, enabled - {Entity.NAME}),
+            names(_break_dashes(text, search, words)) if Entity.NAME in enabled else (),
+        )
+        for candidate in found:
             span = search.original_span(candidate.start, candidate.end)
             yield replace(candidate, start=span.start, end=span.end)
         if ner is not None:
